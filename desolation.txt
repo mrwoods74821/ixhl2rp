@@ -1,0 +1,11 @@
+"desolation"
+{
+	"base"		"base"
+	"title"		"Desolation: Half-Life 2 Roleplay"
+	"maps"		""
+	"menusystem"	"1"
+
+	"settings"
+	{
+	}
+}
