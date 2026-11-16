@@ -62,7 +62,7 @@ Clockwork.CurrentFactionSelected = nil
 Clockwork.Client = LocalPlayer()
 
 -- [ADAPTER] Clockwork's per-player init flag; true once the local character is known.
-function Player:HasInitialized()
+function playerMeta:HasInitialized()
 	return self == LocalPlayer() and LocalPlayer():GetCharacter() ~= nil
 end
 
