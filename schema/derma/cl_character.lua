@@ -47,7 +47,7 @@ local animationTime = 0.5
 local audioFadeInTime = 2
 
 --
--- cwLabelButton replica Ã¢ÂÂ text button, darkens on hover, ui sounds (clockwork look)
+-- cwLabelButton replica ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ text button, darkens on hover, ui sounds (clockwork look)
 --
 local LABELBTN = {}
 
@@ -119,7 +119,7 @@ end
 vgui.Register("cwLabelButton", LABELBTN, "DButton")
 
 --
--- helix subpanel base (slide/dim machinery Ã¢ÂÂ framework contract)
+-- helix subpanel base (slide/dim machinery ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ framework contract)
 --
 DEFINE_BASECLASS("ixSubpanelParent")
 local PANEL = {}
@@ -184,11 +184,13 @@ end
 vgui.Register("ixCharMenuPanel", PANEL, "ixSubpanelParent")
 
 --
--- main menu Ã¢ÂÂ clockwork layout: top bar buttons, centered title, bottom nav
+-- main menu ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ clockwork layout: top bar buttons, centered title, bottom nav
 --
 PANEL = {}
 
 function PANEL:Init()
+	BaseClass.Init(self)
+
 	local scrW, scrH = ScrW(), ScrH()
 
 	self:SetSize(scrW, scrH)
@@ -454,14 +456,16 @@ function PANEL:Paint(width, height)
 	end
 end
 
-vgui.Register("ixCharMenuMain", PANEL, "DPanel")
+vgui.Register("ixCharMenuMain", PANEL, "ixCharMenuPanel")
 
 --
--- container panel Ã¢ÂÂ helix contract (class names, subpanels, net, notice, music)
+-- container panel ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ helix contract (class names, subpanels, net, notice, music)
 --
 PANEL = {}
 
 function PANEL:Init()
+	BaseClass.Init(self)
+
 	if (IsValid(ix.gui.loading)) then
 		ix.gui.loading:Remove()
 	end

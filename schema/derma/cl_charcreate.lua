@@ -32,6 +32,8 @@ local errorModel = "models/error.mdl"
 local PANEL = {}
 
 function PANEL:Init()
+	BaseClass.Init(self)
+
 	self.payload = {}
 	self.stages = {}
 	self.currentStage = 1
@@ -81,7 +83,7 @@ function PANEL:BuildStages()
 		end
 	end
 
-	-- variable stages (ix.char.vars with categories Ã¢ÂÂ helix data flow)
+	-- variable stages (ix.char.vars with categories ÃÂ¢ÃÂÃÂ helix data flow)
 	local varCategories = {}
 
 	for name, var in pairs(ix.char.vars) do

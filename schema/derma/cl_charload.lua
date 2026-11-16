@@ -11,7 +11,7 @@ local COLOR_FOREGROUND = Color(50, 50, 50, 125)
 local COLOR_TARGETID = Color(50, 75, 100, 255)
 local COLOR_WHITE = Color(255, 255, 255, 255)
 
--- clockwork information color (option data default â notification yellow)
+-- clockwork information color (option data default Ã¢ÂÂ notification yellow)
 local COLOR_INFO = Color(255, 200, 88, 255)
 
 local SOUND_ROLLOVER = "ui/buttonrollover.wav"
@@ -151,6 +151,8 @@ vgui.Register("cwReplicaCharacterCard", CARD, "Panel")
 local PANEL = {}
 
 function PANEL:Init()
+	BaseClass.Init(self)
+
 	local parent = self:GetParent()
 
 	-- content panel at clockwork position (0.2 screen width/height)
