@@ -5,7 +5,7 @@ local animationTime = 0.5
 local matrixZScale = Vector(1, 1, 0.0001)
 
 --
--- fonts — the clockwork look, using the schema's bundled font files
+-- fonts â the clockwork look, using the schema's bundled font files
 -- (content/resource/fonts; sizes are ScreenScale like clockwork's FontScreenScale)
 --
 surface.CreateFont("cwMenuTextHuge", {
@@ -77,9 +77,15 @@ local function AddButtonIcon(panel, materialPath)
 	icon:SetMaterial(Material(materialPath))
 	icon:SetSize(16, 16)
 
-	panel:PostPerformLayout(function(w, h)
+	local base = panel.PerformLayout
+
+	panel.PerformLayout = function(p, w, h)
+		if (base) then
+			base(p, w, h)
+		end
+
 		icon:SetPos(6, (h - 16) * 0.5)
-	end)
+	end
 
 	panel:SetTextInset(26, 0)
 	panel:SizeToContents()

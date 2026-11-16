@@ -21,9 +21,15 @@ local function AddButtonIcon(panel, materialPath)
 	icon:SetMaterial(Material(materialPath))
 	icon:SetSize(16, 16)
 
-	panel:PostPerformLayout(function(w, h)
+	local base = panel.PerformLayout
+
+	panel.PerformLayout = function(p, w, h)
+		if (base) then
+			base(p, w, h)
+		end
+
 		icon:SetPos(6, (h - 16) * 0.5)
-	end)
+	end
 
 	panel:SetTextInset(26, 0)
 	panel:SizeToContents()
