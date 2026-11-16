@@ -1,103 +1,126 @@
+--[[
+	Clockwork character menu replicated inside the schema's helix derma file.
+	Design: Clockwork cl_character.lua/cwLabelButton/cl_theme look (CloudSixteen).
+	Mechanics: helix data (ix.characters, ix.char.loaded, ix.faction, ix.config,
+	ix.option), helix net messages, helix subpanel/slide/dim system.
+	Fonts: schema content/resource/fonts. Images: content/materials/desolation.
+]]
 
-local gradient = surface.GetTextureID("vgui/gradient-d")
-local audioFadeInTime = 2
+--
+-- fonts (clockwork cl_theme sizes, schema's bundled font files)
+--
+surface.CreateFont("cwMenuTextHuge", {font = "goldenageregular", size = ScreenScale(30), weight = 700})
+surface.CreateFont("cwMenuTextBig", {font = "vacersansregularpersonal", size = ScreenScale(18), weight = 700})
+surface.CreateFont("cwMenuTextSmall", {font = "vacersansregularpersonal", size = ScreenScale(10), weight = 700})
+surface.CreateFont("cwMenuTextTiny", {font = "vacersansregularpersonal", size = ScreenScale(7), weight = 700})
+surface.CreateFont("cwMainText", {font = "vacersansregularpersonal", size = ScreenScale(7), weight = 700})
+surface.CreateFont("cwInfoTextFont", {font = "accid___", size = ScreenScale(6), weight = 700})
+surface.CreateFont("cwTooltip", {font = "vacersansregularpersonal", size = ScreenScale(5), weight = 700})
+surface.CreateFont("cwMonoText", {font = "monofonto", size = ScreenScale(6), weight = 700})
+surface.CreateFont("cwStampText", {font = "mailartrubberstamp", size = ScreenScale(5.5), weight = 700})
+
+--
+-- clockwork theme colors (framework cl_theme/sh_option defaults, verbatim)
+--
+local COLOR_BACKGROUND = Color(0, 0, 0, 125)
+local COLOR_FOREGROUND = Color(50, 50, 50, 125)
+local COLOR_TARGETID = Color(50, 75, 100, 255)
+local COLOR_WHITE = Color(255, 255, 255, 255)
+
+local GRADIENT_TEXTURE = surface.GetTextureID("gui/gradient_up")
+
+-- clockwork option sounds are GMod stock ui sounds (cl_theme, verbatim paths)
+local SOUND_ROLLOVER = "ui/buttonrollover.wav"
+local SOUND_CLICK_RELEASE = "ui/buttonclickrelease.wav"
+
+-- schema faction icons (content/materials/desolation/factions)
+local FACTION_ICONS = {
+	citizen = "desolation/factions/citizen.png",
+	metropolice = "desolation/factions/mpf.png",
+	ota = "desolation/factions/ota.png",
+	administrator = "desolation/factions/admin.png",
+	scanner = "desolation/factions/scanner.png",
+	vortigaunt = "desolation/factions/vortigaunt.png"
+}
+
 local animationTime = 0.5
-local matrixZScale = Vector(1, 1, 0.0001)
+local audioFadeInTime = 2
 
 --
--- fonts â the clockwork look, using the schema's bundled font files
--- (content/resource/fonts; sizes are ScreenScale like clockwork's FontScreenScale)
+-- cwLabelButton replica Ã¢ÂÂ text button, darkens on hover, ui sounds (clockwork look)
 --
-surface.CreateFont("cwMenuTextHuge", {
-	font = "goldenageregular",
-	size = ScreenScale(30),
-	weight = 700,
-	extended = true
-})
+local LABELBTN = {}
 
-surface.CreateFont("cwMenuTextBig", {
-	font = "vacersansregularpersonal",
-	size = ScreenScale(18),
-	weight = 700,
-	extended = true
-})
+function LABELBTN:Init()
+	self.bDisabled = false
+	self.bHovered = false
+	self.bDepressed = false
 
-surface.CreateFont("cwMenuTextSmall", {
-	font = "vacersansregularpersonal",
-	size = ScreenScale(10),
-	weight = 700,
-	extended = true
-})
-
-surface.CreateFont("cwMainText", {
-	font = "vacersansregularpersonal",
-	size = ScreenScale(7),
-	weight = 700,
-	extended = true
-})
-
-surface.CreateFont("cwMenuTextTiny", {
-	font = "vacersansregularpersonal",
-	size = ScreenScale(7),
-	weight = 700,
-	extended = true
-})
-
-surface.CreateFont("cwInfoTextFont", {
-	font = "accid___",
-	size = ScreenScale(6),
-	weight = 700,
-	extended = true
-})
-
-surface.CreateFont("cwTooltip", {
-	font = "vacersansregularpersonal",
-	size = ScreenScale(5),
-	weight = 700,
-	extended = true
-})
-
-surface.CreateFont("cwStampText", {
-	font = "mailartrubberstamp",
-	size = ScreenScale(5.5),
-	weight = 700,
-	extended = true
-})
-
-surface.CreateFont("cwMonoText", {
-	font = "monofonto",
-	size = ScreenScale(6),
-	weight = 700,
-	extended = true
-})
-
--- clockwork look: small icon in front of a menu button's text
-local function AddButtonIcon(panel, materialPath)
-	local icon = vgui.Create("DImage", panel)
-	icon:SetMaterial(Material(materialPath))
-	icon:SetSize(16, 16)
-
-	local base = panel.PerformLayout
-
-	panel.PerformLayout = function(p, w, h)
-		if (base) then
-			base(p, w, h)
-		end
-
-		icon:SetPos(6, (h - 16) * 0.5)
-	end
-
-	panel:SetTextInset(26, 0)
-	panel:SizeToContents()
+	self:SetTextColor(COLOR_WHITE)
+	self:SetPaintBackground(false)
+	self:SetMouseInputEnabled(true)
+	self:SetContentAlignment(5)
 end
 
--- clockwork colors (framework/cl_theme.lua defaults)
-local clockworkBackground = Color(0, 0, 0, 125)
-local clockworkForeground = Color(50, 50, 50, 125)
-local clockworkTargetID = Color(50, 75, 100, 255)
-local clockworkWhite = Color(255, 255, 255, 255)
+function LABELBTN:SetTextInset(...)
+	if (LABELBTN.__base and LABELBTN.__base.SetTextInset) then
+		LABELBTN.__base.SetTextInset(self, ...)
+	end
+end
 
--- character menu panel
+function LABELBTN:SetDisabled(bValue)
+	self.bDisabled = bValue
+	self:SetMouseInputEnabled(!bValue)
+	self:InvalidateLayout(true)
+end
+
+function LABELBTN:GetDisabled()
+	return self.bDisabled
+end
+
+function LABELBTN:OnCursorEntered()
+	if (!self.bDisabled) then
+		self.bHovered = true
+		self:SetTextColor(COLOR_TARGETID)
+		surface.PlaySound(SOUND_ROLLOVER)
+	end
+end
+
+function LABELBTN:OnCursorExited()
+	self.bHovered = false
+	self:SetTextColor(self.bDisabled and COLOR_FOREGROUND or COLOR_WHITE)
+	self:SetTextColor(self.bDisabled and Color(205, 205, 205, 255) or COLOR_WHITE)
+end
+
+function LABELBTN:OnMousePressed(code)
+	if (code == MOUSE_LEFT and !self.bDisabled) then
+		self.bDepressed = true
+		self:MouseCapture(true)
+	end
+end
+
+function LABELBTN:OnMouseReleased(code)
+	self:MouseCapture(false)
+
+	if (!self.bDepressed) then return end
+	self.bDepressed = false
+
+	if (!self.bHovered or code != MOUSE_LEFT or self.bDisabled) then return end
+
+	self:SetTextColor(COLOR_WHITE)
+
+	if (self.DoClick) then
+		self.DoClick(self)
+	end
+
+	surface.PlaySound(SOUND_CLICK_RELEASE)
+end
+
+vgui.Register("cwLabelButton", LABELBTN, "DButton")
+
+--
+-- helix subpanel base (slide/dim machinery Ã¢ÂÂ framework contract)
+--
 DEFINE_BASECLASS("ixSubpanelParent")
 local PANEL = {}
 
@@ -122,10 +145,7 @@ function PANEL:Dim(length, callback)
 	self.currentDimAmount = 0
 
 	self:CreateAnimation(length, {
-		target = {
-			currentDimAmount = self.targetDimAmount,
-			currentScale = self.targetScale
-		},
+		target = {currentDimAmount = self.targetDimAmount, currentScale = self.targetScale},
 		easing = "outCubic",
 		OnComplete = callback
 	})
@@ -138,10 +158,7 @@ function PANEL:Undim(length, callback)
 	self.currentDimAmount = self.targetDimAmount
 
 	self:CreateAnimation(length, {
-		target = {
-			currentDimAmount = 0,
-			currentScale = 1
-		},
+		target = {currentDimAmount = 0, currentScale = 1},
 		easing = "outCubic",
 		OnComplete = callback
 	})
@@ -156,240 +173,249 @@ function PANEL:OnUndim()
 end
 
 function PANEL:Paint(width, height)
-	local amount = self.currentDimAmount
-	local bShouldScale = self.currentScale != 1
-	local matrix
-
-	-- draw child panels with scaling if needed
-	if (bShouldScale) then
-		matrix = Matrix()
-		matrix:Scale(matrixZScale * self.currentScale)
-		matrix:Translate(Vector(
-			ScrW() * 0.5 - (ScrW() * self.currentScale * 0.5),
-			ScrH() * 0.5 - (ScrH() * self.currentScale * 0.5),
-			1
-		))
-
-		cam.PushModelMatrix(matrix)
-		self.currentMatrix = matrix
-	end
-
 	BaseClass.Paint(self, width, height)
 
-	if (bShouldScale) then
-		cam.PopModelMatrix()
-		self.currentMatrix = nil
-	end
-
-	if (amount > 0) then
-		local color = Color(0, 0, 0, amount)
-
-		surface.SetDrawColor(color)
+	if (self.currentDimAmount > 0) then
+		surface.SetDrawColor(0, 0, 0, self.currentDimAmount)
 		surface.DrawRect(0, 0, width, height)
 	end
 end
 
 vgui.Register("ixCharMenuPanel", PANEL, "ixSubpanelParent")
 
--- character menu main button list
--- horizontal when the main panel owns it (the top bar); vertical for everyone
--- else so the load panel's scrolling character list keeps the default layout
+--
+-- main menu Ã¢ÂÂ clockwork layout: top bar buttons, centered title, bottom nav
+--
 PANEL = {}
 
 function PANEL:Init()
-	self.bHorizontal = false
+	local scrW, scrH = ScrW(), ScrH()
 
-	local parent = self:GetParent()
-	self:SetSize(parent:GetWide() * 0.25, parent:GetTall())
+	self:SetSize(scrW, scrH)
+	self:SetPos(0, 0)
 
-	self:GetVBar():SetWide(0)
-	self:GetVBar():SetVisible(false)
-end
-
-function PANEL:Add(name)
-	local panel = vgui.Create(name, self)
-	panel:Dock(self.bHorizontal and LEFT or TOP)
-
-	return panel
-end
-
-function PANEL:SizeToContents()
-	if (!self.bHorizontal) then
-		self:GetCanvas():InvalidateLayout(true)
-
-		-- if the canvas has extra space, forcefully dock to the bottom so it doesn't anchor to the top
-		if (self:GetTall() > self:GetCanvas():GetTall()) then
-			self:GetCanvas():Dock(BOTTOM)
-		else
-			self:GetCanvas():Dock(NODOCK)
-		end
-
-		return
-	end
-
-	-- center the row on screen, clockwork style
-	local canvas = self:GetCanvas()
-	canvas:InvalidateLayout(true)
-	canvas:SizeToChildren(true, true)
-
-	local padding = self:GetParent():GetPadding()
-	self:SetPos((self:GetWide() - canvas:GetWide()) * 0.5, 16)
-	self:SetSize(canvas:GetWide(), canvas:GetTall())
-end
-
-vgui.Register("ixCharMenuButtonList", PANEL, "DScrollPanel")
-
--- main character menu panel
-PANEL = {}
-
-AccessorFunc(PANEL, "bUsingCharacter", "UsingCharacter", FORCE_BOOL)
-
-function PANEL:Init()
-	local parent = self:GetParent()
-	local padding = self:GetPadding()
-	local halfWidth = ScrW() * 0.5
-	local halfPadding = padding * 0.5
-	local bHasCharacter = #ix.characters > 0
-
-	self.bUsingCharacter = LocalPlayer().GetCharacter and LocalPlayer():GetCharacter()
-	self:DockPadding(padding, padding, padding, padding)
-
-	local infoLabel = self:Add("DLabel")
-	infoLabel:SetTextColor(Color(255, 255, 255, 25))
-	infoLabel:SetFont("cwStampText")
-	infoLabel:SetText(L("helix") .. " " .. GAMEMODE.Version)
-	infoLabel:SizeToContents()
-	infoLabel:SetPos(ScrW() - infoLabel:GetWide() - 4, ScrH() - infoLabel:GetTall() - 4)
-
-	-- clockwork look: the navigation buttons form a bar across the very top of the screen
-	self.mainButtonList = self:Add("ixCharMenuButtonList")
-	self.mainButtonList.bHorizontal = true
-
-	-- create character button
-	local createButton = self.mainButtonList:Add("ixMenuButton")
-	createButton:SetText("create")
-	createButton:SetFont("cwMenuTextSmall")
-	createButton:SizeToContents()
-	createButton.DoClick = function()
+	-- top bar buttons (clockwork positions)
+	self.createButton = self:Add("cwLabelButton")
+	self.createButton:SetFont("cwMenuTextSmall")
+	self.createButton:SetText(string.upper(L("create")))
+	self.createButton:SizeToContents()
+	self.createButton:SetPos(scrW * 0.25, 16)
+	self.createButton.DoClick = function()
 		local maximum = hook.Run("GetMaxPlayerCharacter", LocalPlayer()) or ix.config.Get("maxCharacters", 5)
-		-- don't allow creation if we've hit the character limit
+
 		if (#ix.characters >= maximum) then
 			self:GetParent():ShowNotice(3, L("maxCharacters"))
 			return
 		end
 
 		self:Dim()
-		parent.newCharacterPanel:SetActiveSubpanel("faction", 0)
-		parent.newCharacterPanel:SlideUp()
+		self:GetParent().newCharacterPanel:StartWizard()
 	end
 
-	-- load character button
-	self.loadButton = self.mainButtonList:Add("ixMenuButton")
-	self.loadButton:SetText("load")
+	self.loadButton = self:Add("cwLabelButton")
 	self.loadButton:SetFont("cwMenuTextSmall")
+	self.loadButton:SetText(string.upper(L("load")))
 	self.loadButton:SizeToContents()
+	self.loadButton:SetPos(scrW * 0.75 - self.loadButton:GetWide(), 16)
 	self.loadButton.DoClick = function()
 		self:Dim()
-		parent.loadCharacterPanel:SlideUp()
+		self:GetParent().loadCharacterPanel:OpenList()
 	end
+	self.loadButton:SetDisabled(#ix.characters <= 0)
 
-	if (!bHasCharacter) then
-		self.loadButton:SetDisabled(true)
-	end
-
-	-- community button
-	local extraURL = ix.config.Get("communityURL", "")
-	local extraText = ix.config.Get("communityText", "@community")
-
-	if (extraURL != "" and extraText != "") then
-		if (extraText:sub(1, 1) == "@") then
-			extraText = L(extraText:sub(2))
-		end
-
-		local extraButton = self.mainButtonList:Add("ixMenuButton")
-		extraButton:SetText(extraText, true)
-		extraButton:SetFont("cwMenuTextSmall")
-		AddButtonIcon(extraButton, "desolation/tab/community.png")
-		extraButton.DoClick = function()
-			gui.OpenURL(extraURL)
-		end
-	end
-
-	-- leave/return button
-	self.returnButton = self.mainButtonList:Add("ixMenuButton")
-	self.returnButton:SetFont("cwMenuTextSmall")
-	self:UpdateReturnButton()
-	self.returnButton.DoClick = function()
-		if (self.bUsingCharacter) then
-			parent:Close()
+	self.leaveButton = self:Add("cwLabelButton")
+	self.leaveButton:SetFont("cwMenuTextSmall")
+	self.leaveButton:SetText(string.upper(L("leave")))
+	self.leaveButton:SizeToContents()
+	self.leaveButton:SetPos((scrW * 0.5) - (self.leaveButton:GetWide() * 0.5), 16)
+	self.leaveButton.DoClick = function()
+		if (LocalPlayer():GetCharacter()) then
+			self:GetParent():Close()
 		else
 			RunConsoleCommand("disconnect")
 		end
 	end
 
-	self.mainButtonList:SizeToContents()
+	-- community button (helix config-driven; schema tab icon from
+	-- content/materials/desolation/tab)
+	self.communityButton = self:Add("cwLabelButton")
+	self.communityButton:SetFont("cwMenuTextSmall")
 
-	-- title centered in the middle of the screen, clockwork style
-	local logo = Schema.logo and ix.util.GetMaterial(Schema.logo)
+	local communityIcon = self.communityButton:Add("DImage")
+	communityIcon:SetMaterial(Material("desolation/tab/community.png"))
+	communityIcon:SetSize(16, 16)
 
-	if (logo and !logo:IsError()) then
-		local logoImage = self:Add("DImage")
-		logoImage:SetMaterial(logo)
-		logoImage:SetSize(halfWidth, halfWidth * logo:Height() / logo:Width())
-		logoImage:SetPos(halfWidth - logoImage:GetWide() * 0.5, ScrH() * 0.4 - logoImage:GetTall() - 8)
-	else
-		local titleLabel = self:Add("DButton")
-		titleLabel:SetText(string.upper(L2("schemaName") or Schema.name or L("unknown")))
-		titleLabel:SetFont("cwMenuTextHuge")
-		titleLabel:SetTextColor(clockworkWhite)
-		titleLabel:SizeToContents()
-		titleLabel:SetDisabled(true)
-		titleLabel:SetMouseInputEnabled(false)
-		titleLabel.DoClick = function() end
-		titleLabel:SetPos(halfWidth - titleLabel:GetWide() * 0.5, ScrH() * 0.4)
+	self.communityButton:SetText("community")
+	self.communityButton:SizeToContents()
+	self.communityButton:SetSize(self.communityButton:GetWide() + 52, self.communityButton:GetTall() + 8)
+	self.communityButton:SetPos(scrW * 0.625 - self.communityButton:GetWide() * 0.5, 16)
 
-		local subtitle = L2("schemaDesc") or Schema.description
+	communityIcon:SetPos(6, (self.communityButton:GetTall() - 16) * 0.5)
 
-		if (subtitle) then
-			local subtitleLabel = self:Add("DButton")
-			subtitleLabel:SetText(string.upper(subtitle))
-			subtitleLabel:SetFont("cwMenuTextBig")
-			subtitleLabel:SetTextColor(clockworkWhite)
-			subtitleLabel:SizeToContents()
-			subtitleLabel:SetDisabled(true)
-			subtitleLabel:SetMouseInputEnabled(false)
-			subtitleLabel.DoClick = function() end
-			subtitleLabel:SetPos(halfWidth - subtitleLabel:GetWide() * 0.5, titleLabel.y + titleLabel:GetTall() + 8)
+	self.communityButton.DoClick = function()
+		local url = ix.config.Get("communityURL", "")
 
-			local author = Schema.author or GAMEMODE.Author
+		if (url != "") then
+			surface.PlaySound("ui/buttonclickrelease.wav")
+			gui.OpenURL(url)
+		end
+	end
 
-			if (author) then
-				local authorLabel = self:Add("DButton")
-				authorLabel:SetText(L("DevelopedBy") .. " " .. string.upper(author))
-				authorLabel:SetFont("cwInfoTextFont")
-				authorLabel:SetTextColor(clockworkWhite)
-				authorLabel:SizeToContents()
-				authorLabel:SetDisabled(true)
-				authorLabel:SetMouseInputEnabled(false)
-				authorLabel.DoClick = function() end
-				authorLabel:SetPos(halfWidth - authorLabel:GetWide() * 0.5, subtitleLabel.y + subtitleLabel:GetTall() + 4)
-			end
+	if (ix.config.Get("communityURL", "") == "") then
+		self.communityButton:SetDisabled(true)
+	end
+
+	-- title centered mid-screen, clockwork style
+	self.titleLabel = self:Add("cwLabelButton")
+	self.titleLabel:SetFont("cwMenuTextHuge")
+	self.titleLabel:SetDisabled(true)
+	self.titleLabel:SetText(string.upper(Schema.name or L("unknown")))
+	self.titleLabel:SizeToContents()
+
+	self.subLabel = self:Add("cwLabelButton")
+	self.subLabel:SetFont("cwMenuTextBig")
+	self.subLabel:SetDisabled(true)
+	self.subLabel:SetText(string.upper(Schema.description or ""))
+	self.subLabel:SizeToContents()
+
+	self.authorLabel = self:Add("cwLabelButton")
+	self.authorLabel:SetFont("cwInfoTextFont")
+	self.authorLabel:SetDisabled(true)
+	self.authorLabel:SetText(string.upper(L("DevelopedBy") or "Developed by") .. " " .. string.upper(Schema.author or GAMEMODE.Author))
+	self.authorLabel:SizeToContents()
+
+	self.titleLabel:SetPos((scrW * 0.5) - (self.titleLabel:GetWide() * 0.5), scrH * 0.4)
+	self.subLabel:SetPos((scrW * 0.5) - (self.subLabel:GetWide() * 0.5), self.titleLabel.y + self.titleLabel:GetTall() + 8)
+	self.authorLabel:SetPos(self.subLabel.x + (self.subLabel:GetWide() - self.authorLabel:GetWide()), self.subLabel.y + self.subLabel:GetTall() + 4)
+
+	-- version stamp (mailartrubberstamp font)
+	self.versionLabel = self:Add("DLabel")
+	self.versionLabel:SetFont("cwStampText")
+	self.versionLabel:SetText(L("helix") .. " " .. GAMEMODE.Version)
+	self.versionLabel:SetColor(Color(255, 255, 255, 25))
+	self.versionLabel:SizeToContents()
+	self.versionLabel:SetPos(scrW - self.versionLabel:GetWide() - 4, scrH - self.versionLabel:GetTall() - 4)
+
+	self.bTopBarActive = false
+
+	-- bottom navigation (clockwork positions; active during the wizard)
+	self.previousButton = self:Add("cwLabelButton")
+	self.previousButton:SetFont("cwMenuTextTiny")
+	self.previousButton:SetText(string.upper(L("previous") or "previous"))
+	self.previousButton:SizeToContents()
+	self.previousButton:SetPos((scrW * 0.2) - (self.previousButton:GetWide() * 0.5), scrH * 0.9)
+	self.previousButton:SetDisabled(true)
+	self.previousButton.DoClick = function()
+		if (self.ActivePanel and self.ActivePanel.OnPrevious) then
+			self.ActivePanel:OnPrevious()
+		end
+	end
+
+	self.cancelButton = self:Add("cwLabelButton")
+	self.cancelButton:SetFont("cwMenuTextTiny")
+	self.cancelButton:SetText(string.upper(L("cancel") or "cancel"))
+	self.cancelButton:SizeToContents()
+	self.cancelButton:SetPos((scrW * 0.5) - (self.cancelButton:GetWide() * 0.5), scrH * 0.9)
+	self.cancelButton:SetDisabled(true)
+	self.cancelButton.DoClick = function()
+		if (self.ActivePanel and self.ActivePanel.CancelToMain) then
+			self.ActivePanel:CancelToMain()
+		end
+	end
+
+	self.nextButton = self:Add("cwLabelButton")
+	self.nextButton:SetFont("cwMenuTextTiny")
+	self.nextButton:SetText(string.upper(L("next") or "next"))
+	self.nextButton:SizeToContents()
+	self.nextButton:SetPos((scrW * 0.8) - (self.nextButton:GetWide() * 0.5), scrH * 0.9)
+	self.nextButton:SetDisabled(true)
+	self.nextButton.DoClick = function()
+		if (self.ActivePanel and self.ActivePanel.OnNext) then
+			self.ActivePanel:OnNext()
+		end
+	end
+
+	-- model panel (clockwork: model panel on the right during the wizard)
+	self.characterModel = self:Add("DModelPanel")
+	self.characterModel:SetSize(math.min(scrW * 0.5, scrH * 0.75), math.min(scrW * 0.5, scrH * 0.75))
+	self.characterModel:SetModel("models/error.mdl")
+	self.characterModel:SetVisible(false)
+
+	self.modelAlpha = 0
+	self.modelTarget = 0
+end
+
+-- A function to fade the model panel in when a wizard or list is active.
+function PANEL:FadeModelPanel(model)
+	if (model) then
+		self.characterModel:SetModel(model)
+	end
+
+	self.characterModel:SetVisible(true)
+	self.modelTarget = 255
+end
+
+function PANEL:FadeOutModelPanel()
+	self.modelTarget = 0
+end
+
+function PANEL:SetupNavigation(panel)
+	self.ActivePanel = panel
+	self.bTopBarActive = panel ~= nil
+
+	self.previousButton:SetDisabled(not (panel and panel.OnPrevious))
+	self.nextButton:SetDisabled(not (panel and panel.OnNext))
+	self.cancelButton:SetDisabled(not (panel and panel.CancelToMain))
+
+	if (!panel) then
+		self:FadeOutModelPanel()
+	end
+end
+
+function PANEL:Think()
+	if (self.modelAlpha != self.modelTarget) then
+		self.modelAlpha = math.Approach(self.modelAlpha, self.modelTarget, FrameTime() * 500)
+		self.characterModel:SetAlpha(self.modelAlpha)
+
+		if (self.modelAlpha == 0 and self.modelTarget == 0) then
+			self.characterModel:SetVisible(false)
 		end
 	end
 end
 
-function PANEL:UpdateReturnButton(bValue)
-	if (bValue != nil) then
-		self.bUsingCharacter = bValue
-	end
+function PANEL:DrawProgressBar(width)
+	local wizard = self:GetParent().newCharacterPanel
 
-	self.returnButton:SetText(self.bUsingCharacter and "return" or "leave")
-	self.returnButton:SizeToContents()
+	if (!wizard or !wizard.GetProgressStages) then return end
+
+	local stages = wizard:GetProgressStages()
+
+	if (#stages < 1) then return end
+
+	local barWidth = width * 0.3
+	local x = (width * 0.5) - (barWidth * 0.5)
+	local y = 12
+	local barHeight = ScreenScale(14)
+	local font = "cwMenuTextTiny"
+	local segmentWidth = barWidth / #stages
+
+	surface.SetDrawColor(COLOR_FOREGROUND)
+	surface.DrawRect(x, y + barHeight - 8, barWidth, 8)
+
+	for i = 1, #stages do
+		if (stages[i].completed) then
+			surface.SetDrawColor(COLOR_TARGETID)
+			surface.DrawRect(x + ((i - 1) * segmentWidth), y + barHeight - 8, segmentWidth, 8)
+		end
+
+		draw.SimpleText(string.upper(stages[i].name), font, x + ((i - 0.5) * segmentWidth), y + (barHeight * 0.5),
+			stages[i].completed and COLOR_WHITE or COLOR_FOREGROUND, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
 end
 
+function PANEL:UpdateReturnButton(bValue) end
+
 function PANEL:OnDim()
-	-- disable input on this panel since it will still be in the background while invisible - prone to stray clicks if the
-	-- panels overtop slide out of the way
 	self:SetMouseInputEnabled(false)
 	self:SetKeyboardInputEnabled(false)
 end
@@ -397,10 +423,6 @@ end
 function PANEL:OnUndim()
 	self:SetMouseInputEnabled(true)
 	self:SetKeyboardInputEnabled(true)
-
-	-- we may have just deleted a character so update the status of the return button
-	self.bUsingCharacter = LocalPlayer().GetCharacter and LocalPlayer():GetCharacter()
-	self:UpdateReturnButton()
 end
 
 function PANEL:OnClose()
@@ -411,29 +433,32 @@ function PANEL:OnClose()
 	end
 end
 
-function PANEL:PerformLayout(width, height)
-	self.mainButtonList:SizeToContents()
-end
-
 function PANEL:Paint(width, height)
 	BaseClass.Paint(self, width, height)
 
-	-- clockwork top bar: dark band with a hairline underneath, buttons sit on it
-	local bar = self.mainButtonList
+	-- clockwork top bar: dark band with hairline under it
+	surface.SetTexture(GRADIENT_TEXTURE)
+	surface.SetDrawColor(COLOR_BACKGROUND)
+	surface.DrawTexturedRect(0, 0, width, 48)
 
-	if (IsValid(bar) and bar.bHorizontal and bar:GetTall() > 0) then
-		surface.SetTexture(gradient)
-		surface.SetDrawColor(clockworkBackground)
-		surface.DrawTexturedRect(0, 0, width, bar.y + bar:GetTall() + 8)
+	if (self.bTopBarActive) then
+		surface.SetDrawColor(COLOR_BACKGROUND)
+		surface.DrawTexturedRect(0, 0, width, 48)
+	end
 
-		surface.SetDrawColor(clockworkForeground)
-		surface.DrawRect(0, bar.y + bar:GetTall() + 8, width, 1)
+	surface.SetDrawColor(COLOR_FOREGROUND)
+	surface.DrawRect(0, 48, width, 1)
+
+	if (self.bTopBarActive and self.DrawProgressBar) then
+		self:DrawProgressBar(width)
 	end
 end
 
-vgui.Register("ixCharMenuMain", PANEL, "ixCharMenuPanel")
+vgui.Register("ixCharMenuMain", PANEL, "DPanel")
 
--- container panel
+--
+-- container panel Ã¢ÂÂ helix contract (class names, subpanels, net, notice, music)
+--
 PANEL = {}
 
 function PANEL:Init()
@@ -452,21 +477,16 @@ function PANEL:Init()
 	self:SetSize(ScrW(), ScrH())
 	self:SetPos(0, 0)
 
-	-- main menu panel
 	self.mainPanel = self:Add("ixCharMenuMain")
 
-	-- new character panel
 	self.newCharacterPanel = self:Add("ixCharMenuNew")
 	self.newCharacterPanel:SlideDown(0)
 
-	-- load character panel
 	self.loadCharacterPanel = self:Add("ixCharMenuLoad")
 	self.loadCharacterPanel:SlideDown(0)
 
-	-- notice bar
 	self.notice = self:Add("ixNoticeBar")
 
-	-- finalization
 	self:MakePopup()
 	self.currentAlpha = 255
 	self.volume = 0
@@ -524,7 +544,7 @@ end
 function PANEL:OnCharacterDeleted(character)
 	if (#ix.characters == 0) then
 		self.mainPanel.loadButton:SetDisabled(true)
-		self.mainPanel:Undim() -- undim since the load panel will slide down
+		self.mainPanel:Undim()
 	else
 		self.mainPanel.loadButton:SetDisabled(false)
 	end
@@ -534,7 +554,7 @@ end
 
 function PANEL:OnCharacterLoadFailed(error)
 	self.loadCharacterPanel:SetMouseInputEnabled(true)
-	self.loadCharacterPanel:SlideUp()
+	self.loadCharacterPanel:OpenList()
 	self:ShowNotice(3, error)
 end
 
@@ -579,7 +599,6 @@ function PANEL:Close(bFromMenu)
 		end
 	})
 
-	-- hide children if we're already dimmed
 	if (bFromMenu) then
 		for _, v in pairs(self:GetChildren()) do
 			if (IsValid(v)) then
@@ -587,7 +606,6 @@ function PANEL:Close(bFromMenu)
 			end
 		end
 	else
-		-- fade out the main panel quicker because it significantly blocks the screen
 		self.mainPanel.currentAlpha = 255
 
 		self.mainPanel:CreateAnimation(animationTime * 2, {
@@ -604,14 +622,13 @@ function PANEL:Close(bFromMenu)
 		})
 	end
 
-	-- relinquish mouse control
 	self:SetMouseInputEnabled(false)
 	self:SetKeyboardInputEnabled(false)
 	gui.EnableScreenClicker(false)
 end
 
 function PANEL:Paint(width, height)
-	surface.SetTexture(gradient)
+	surface.SetTexture(surface.GetTextureID("gui/gradient-d"))
 	surface.SetDrawColor(0, 0, 0, 255)
 	surface.DrawTexturedRect(0, 0, width, height)
 

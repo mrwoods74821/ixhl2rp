@@ -1,12 +1,24 @@
+--[[
+	Clockwork character list replicated inside the schema's helix derma file.
+	Design: Clockwork cl_character.lua cwCharacterList/cwCharacterPanel
+	(CloudSixteen). Mechanics: helix data (ix.characters, ix.char.loaded,
+	ix.faction), helix net messages, helix subpanel/slide system.
+	Fonts/images are created and mapped by cl_character.lua (loads first).
+]]
 
-local errorModel = "models/error.mdl"
+local COLOR_BACKGROUND = Color(0, 0, 0, 125)
+local COLOR_FOREGROUND = Color(50, 50, 50, 125)
+local COLOR_TARGETID = Color(50, 75, 100, 255)
+local COLOR_WHITE = Color(255, 255, 255, 255)
 
--- clockwork fonts (created by cl_character.lua, which loads first in this directory)
-local fontSmall = "cwMenuTextSmall"
-local fontMain = "cwMainText"
+-- clockwork information color (option data default â notification yellow)
+local COLOR_INFO = Color(255, 200, 88, 255)
+
+local SOUND_ROLLOVER = "ui/buttonrollover.wav"
+local SOUND_CLICK_RELEASE = "ui/buttonclickrelease.wav"
 
 -- schema faction icons (content/materials/desolation/factions)
-local factionIcons = {
+local FACTION_ICONS = {
 	citizen = "desolation/factions/citizen.png",
 	metropolice = "desolation/factions/mpf.png",
 	ota = "desolation/factions/ota.png",
@@ -15,525 +27,257 @@ local factionIcons = {
 	vortigaunt = "desolation/factions/vortigaunt.png"
 }
 
--- clockwork look: small icon in front of a menu button's text
-local function AddButtonIcon(panel, materialPath)
-	local icon = vgui.Create("DImage", panel)
-	icon:SetMaterial(Material(materialPath))
-	icon:SetSize(16, 16)
+local animationTime = 0.5
+local errorModel = "models/error.mdl"
 
-	local base = panel.PerformLayout
+--
+-- character card (clockwork cwCharacterPanel replication: name, faction, model,
+-- tick = use, cross = delete; active card highlights; native sound cues)
+--
+local CARD = {}
 
-	panel.PerformLayout = function(p, w, h)
-		if (base) then
-			base(p, w, h)
-		end
+function CARD:Init()
+	self.character = nil
+	self.bActive = false
 
-		icon:SetPos(6, (h - 16) * 0.5)
-	end
+	self:SetTall(96)
 
-	panel:SetTextInset(26, 0)
-	panel:SizeToContents()
-end
-
--- clockwork colors (framework/cl_theme.lua defaults)
-local clockworkWhite = Color(255, 255, 255, 255)
-
-local PANEL = {}
-
-AccessorFunc(PANEL, "animationTime", "AnimationTime", FORCE_NUMBER)
-
-local function SetCharacter(self, character)
-	self.character = character
-
-	if (character) then
-		self:SetModel(character:GetModel())
-		self:SetSkin(character:GetData("skin", 0))
-
-		for i = 0, (self:GetNumBodyGroups() - 1) do
-			self:SetBodygroup(i, 0)
-		end
-
-		local bodygroups = character:GetData("groups", nil)
-
-		if (istable(bodygroups)) then
-			for k, v in pairs(bodygroups) do
-				self:SetBodygroup(k, v)
-			end
-		end
-	else
-		self:SetModel(errorModel)
-	end
-end
-
-local function GetCharacter(self)
-	return self.character
-end
-
-function PANEL:Init()
-	self.activeCharacter = ClientsideModel(errorModel)
-	self.activeCharacter:SetNoDraw(true)
-	self.activeCharacter.SetCharacter = SetCharacter
-	self.activeCharacter.GetCharacter = GetCharacter
-
-	self.lastCharacter = ClientsideModel(errorModel)
-	self.lastCharacter:SetNoDraw(true)
-	self.lastCharacter.SetCharacter = SetCharacter
-	self.lastCharacter.GetCharacter = GetCharacter
-
-	self.animationTime = 0.5
-
-	self.shadeY = 0
-	self.shadeHeight = 0
-
-	self.cameraPosition = Vector(80, 0, 35)
-	self.cameraAngle = Angle(0, 180, 0)
-	self.lastPaint = 0
-end
-
-function PANEL:ResetSequence(model, lastModel)
-	local sequence = model:LookupSequence("idle_unarmed")
-
-	if (sequence <= 0) then
-		sequence = model:SelectWeightedSequence(ACT_IDLE)
-	end
-
-	if (sequence > 0) then
-		model:ResetSequence(sequence)
-	else
-		local found = false
-
-		for _, v in ipairs(model:GetSequenceList()) do
-			if ((v:lower():find("idle") or v:lower():find("fly")) and v != "idlenoise") then
-				model:ResetSequence(v)
-				found = true
-
-				break
-			end
-		end
-
-		if (!found) then
-			model:ResetSequence(4)
+	self.nameLabel = vgui.Create("cwLabelButton", self)
+	self.nameLabel:SetFont("cwMainText")
+	self.nameLabel:SetContentAlignment(6)
+	self.nameLabel:SetTextInset(8, 0)
+	self.nameLabel:SetWide(220)
+	self.nameLabel:SetHeight(24)
+	self.nameLabel:SetPos(8, 8)
+	self.nameLabel.DoClick = function()
+		if (self:GetParent().OnCardClicked) then
+			self:GetParent():OnCardClicked(self)
 		end
 	end
 
-	model:SetIK(false)
+	self.factionLabel = self:Add("DLabel")
+	self.factionLabel:SetFont("cwMenuTextTiny")
+	self.factionLabel:SetContentAlignment(6)
+	self.factionLabel:SetTextInset(8, 0)
+	self.factionLabel:SetWide(220)
+	self.factionLabel:SetPos(8, 34)
 
-	-- copy cycle if we can to avoid a jarring transition from resetting the sequence
-	if (lastModel) then
-		model:SetCycle(lastModel:GetCycle())
-	end
-end
+	self.useButton = vgui.Create("DImageButton", self)
+	self.useButton:SetMaterial(Material("icon16/tick.png"))
+	self.useButton:SetSize(16, 16)
+	self.useButton:SetTooltip(L("choose"))
+	self.useButton.DoClick = function()
+		if (!self.character) then return end
 
-function PANEL:RunAnimation(model)
-	model:FrameAdvance((RealTime() - self.lastPaint) * 0.5)
-end
+		surface.PlaySound(SOUND_CLICK_RELEASE)
 
-function PANEL:LayoutEntity(model)
-	model:SetIK(false)
-
-	self:RunAnimation(model)
-end
-
-function PANEL:SetActiveCharacter(character)
-	self.shadeY = self:GetTall()
-	self.shadeHeight = self:GetTall()
-
-	-- set character immediately if we're an error (something isn't selected yet)
-	if (self.activeCharacter:GetModel() == errorModel) then
-		self.activeCharacter:SetCharacter(character)
-		self:ResetSequence(self.activeCharacter)
-
-		return
-	end
-
-	-- if the animation is already playing, we update its parameters so we can avoid restarting
-	local shade = self:GetTweenAnimation(1)
-	local shadeHide = self:GetTweenAnimation(2)
-
-	if (shade) then
-		shade.newCharacter = character
-		return
-	elseif (shadeHide) then
-		shadeHide.queuedCharacter = character
-		return
-	end
-
-	self.lastCharacter:SetCharacter(self.activeCharacter:GetCharacter())
-	self:ResetSequence(self.lastCharacter, self.activeCharacter)
-
-	shade = self:CreateAnimation(self.animationTime * 0.5, {
-		index = 1,
-		target = {
-			shadeY = 0,
-			shadeHeight = self:GetTall()
-		},
-		easing = "linear",
-
-		OnComplete = function(shadeAnimation, shadePanel)
-			shadePanel.activeCharacter:SetCharacter(shadeAnimation.newCharacter)
-			shadePanel:ResetSequence(shadePanel.activeCharacter)
-
-			shadePanel:CreateAnimation(shadePanel.animationTime, {
-				index = 2,
-				target = {shadeHeight = 0},
-				easing = "outQuint",
-
-				OnComplete = function(animation, panel)
-					if (animation.queuedCharacter) then
-						panel:SetActiveCharacter(animation.queuedCharacter)
-					else
-						panel.lastCharacter:SetCharacter(nil)
-					end
-				end
-			})
-		end
-	})
-
-	shade.newCharacter = character
-end
-
-function PANEL:Paint(width, height)
-	local x, y = self:LocalToScreen(0, 0)
-	local bTransition = self.lastCharacter:GetModel() != errorModel
-	local modelFOV = (ScrW() > ScrH() * 1.8) and 92 or 70
-
-	cam.Start3D(self.cameraPosition, self.cameraAngle, modelFOV, x, y, width, height)
-		render.SuppressEngineLighting(true)
-		render.SetLightingOrigin(self.activeCharacter:GetPos())
-
-		-- setup lighting
-		render.SetModelLighting(0, 1.5, 1.5, 1.5)
-
-		for i = 1, 4 do
-			render.SetModelLighting(i, 0.4, 0.4, 0.4)
-		end
-
-		render.SetModelLighting(5, 0.04, 0.04, 0.04)
-
-		-- clip anything out of bounds
-		local curparent = self
-		local rightx = self:GetWide()
-		local leftx = 0
-		local topy = 0
-		local bottomy = self:GetTall()
-		local previous = curparent
-
-		while (curparent:GetParent() != nil) do
-			local lastX, lastY = previous:GetPos()
-			curparent = curparent:GetParent()
-
-			topy = math.Max(lastY, topy + lastY)
-			leftx = math.Max(lastX, leftx + lastX)
-			bottomy = math.Min(lastY + previous:GetTall(), bottomy + lastY)
-			rightx = math.Min(lastX + previous:GetWide(), rightx + lastX)
-
-			previous = curparent
-		end
-
-		ix.util.ResetStencilValues()
-		render.SetStencilEnable(true)
-			render.SetStencilWriteMask(30)
-			render.SetStencilTestMask(30)
-			render.SetStencilReferenceValue(31)
-
-			render.SetStencilCompareFunction(STENCIL_ALWAYS)
-			render.SetStencilPassOperation(STENCIL_REPLACE)
-			render.SetStencilFailOperation(STENCIL_KEEP)
-			render.SetStencilZFailOperation(STENCIL_KEEP)
-
-			self:LayoutEntity(self.activeCharacter)
-
-			if (bTransition) then
-				-- only need to layout while it's used
-				self:LayoutEntity(self.lastCharacter)
-
-				render.SetScissorRect(leftx, topy, rightx, bottomy - (self:GetTall() - self.shadeHeight), true)
-				self.lastCharacter:DrawModel()
-
-				render.SetScissorRect(leftx, topy + self.shadeHeight, rightx, bottomy, true)
-				self.activeCharacter:DrawModel()
-
-				render.SetScissorRect(leftx, topy, rightx, bottomy, true)
-			else
-				self.activeCharacter:DrawModel()
-			end
-
-			render.SetStencilCompareFunction(STENCIL_EQUAL)
-			render.SetStencilPassOperation(STENCIL_KEEP)
-
-			cam.Start2D()
-				derma.SkinFunc("PaintCharacterTransitionOverlay", self, 0, self.shadeY, width, self.shadeHeight)
-			cam.End2D()
-		render.SetStencilEnable(false)
-
-		render.SetScissorRect(0, 0, 0, 0, false)
-		render.SuppressEngineLighting(false)
-	cam.End3D()
-
-	self.lastPaint = RealTime()
-end
-
-function PANEL:OnRemove()
-	self.lastCharacter:Remove()
-	self.activeCharacter:Remove()
-end
-
-vgui.Register("ixCharMenuCarousel", PANEL, "Panel")
-
--- character load panel
-PANEL = {}
-
-AccessorFunc(PANEL, "animationTime", "AnimationTime", FORCE_NUMBER)
-AccessorFunc(PANEL, "backgroundFraction", "BackgroundFraction", FORCE_NUMBER)
-
-function PANEL:Init()
-	local parent = self:GetParent()
-	local padding = self:GetPadding()
-	local halfWidth = parent:GetWide() * 0.5 - (padding * 2)
-	local halfHeight = parent:GetTall() * 0.5 - (padding * 2)
-	local modelFOV = (ScrW() > ScrH() * 1.8) and 102 or 78
-
-	self.animationTime = 1
-	self.backgroundFraction = 1
-
-	-- main panel
-	self.panel = self:AddSubpanel("main")
-	self.panel:SetTitle("loadTitle")
-	self.panel.OnSetActive = function()
-		self:CreateAnimation(self.animationTime, {
-			index = 2,
-			target = {backgroundFraction = 1},
-			easing = "outQuint",
-		})
-	end
-
-	-- character button list
-	local controlList = self.panel:Add("Panel")
-	controlList:Dock(LEFT)
-	controlList:SetSize(halfWidth, halfHeight)
-
-	local back = controlList:Add("ixMenuButton")
-	back:Dock(BOTTOM)
-	back:SetText("return")
-	back:SetFont(fontSmall)
-	back:SizeToContents()
-	back.DoClick = function()
-		self:SlideDown()
-		parent.mainPanel:Undim()
-	end
-
-	self.characterList = controlList:Add("ixCharMenuButtonList")
-	self.characterList.buttons = {}
-	self.characterList:Dock(FILL)
-
-	-- right-hand side with carousel and buttons
-	local infoPanel = self.panel:Add("Panel")
-	infoPanel:Dock(FILL)
-
-	local infoButtons = infoPanel:Add("Panel")
-	infoButtons:Dock(BOTTOM)
-	infoButtons:SetTall(back:GetTall()) -- hmm...
-
-	-- clockwork look: use this character (icon16/tick) and delete (icon16/cross)
-	local continueButton = infoButtons:Add("ixMenuButton")
-	continueButton:Dock(FILL)
-	continueButton:SetText("choose")
-	continueButton:SetFont(fontSmall)
-	continueButton:SetContentAlignment(6)
-	AddButtonIcon(continueButton, "icon16/tick.png")
-	continueButton.DoClick = function()
-		self:SlideDown(self.animationTime, function()
-			net.Start("ixCharacterChoose")
-				net.WriteUInt(self.character:GetID(), 32)
-			net.SendToServer()
-		end, true)
-	end
-
-	local deleteButton = infoButtons:Add("ixMenuButton")
-	deleteButton:Dock(LEFT)
-	deleteButton:SetText("delete")
-	deleteButton:SetFont(fontSmall)
-	deleteButton:SetContentAlignment(5)
-	deleteButton:SetTextInset(0, 0)
-	deleteButton:SizeToContents()
-	deleteButton:SetTextColor(derma.GetColor("Error", deleteButton))
-	deleteButton.DoClick = function()
-		self:SetActiveSubpanel("delete")
-	end
-
-	self.carousel = infoPanel:Add("ixCharMenuCarousel")
-	self.carousel:Dock(FILL)
-
-	-- character deletion panel
-	self.delete = self:AddSubpanel("delete")
-	self.delete:SetTitle(nil)
-	self.delete.OnSetActive = function()
-		self.deleteModel:SetModel(self.character:GetModel())
-		self:CreateAnimation(self.animationTime, {
-			index = 2,
-			target = {backgroundFraction = 0},
-			easing = "outQuint"
-		})
-	end
-
-	local deleteInfo = self.delete:Add("Panel")
-	deleteInfo:SetSize(parent:GetWide() * 0.5, parent:GetTall())
-	deleteInfo:Dock(LEFT)
-
-	local deleteReturn = deleteInfo:Add("ixMenuButton")
-	deleteReturn:Dock(BOTTOM)
-	deleteReturn:SetText("no")
-	deleteReturn:SetFont(fontSmall)
-	deleteReturn:SizeToContents()
-	deleteReturn.DoClick = function()
-		self:SetActiveSubpanel("main")
-	end
-
-	local deleteConfirm = deleteInfo:Add("ixMenuButton")
-	deleteConfirm:Dock(BOTTOM)
-	deleteConfirm:SetText("yes")
-	deleteConfirm:SetFont(fontSmall)
-	deleteConfirm:SetContentAlignment(6)
-	deleteConfirm:SizeToContents()
-	deleteConfirm:SetTextColor(derma.GetColor("Error", deleteConfirm))
-	deleteConfirm.DoClick = function()
-		local id = self.character:GetID()
-
-		parent:ShowNotice(1, L("deleteComplete", self.character:GetName()))
-		self:Populate(id)
-		self:SetActiveSubpanel("main")
-
-		net.Start("ixCharacterDelete")
-			net.WriteUInt(id, 32)
+		net.Start("ixCharacterChoose")
+			net.WriteUInt(self.character:GetID(), 32)
 		net.SendToServer()
 	end
 
-	self.deleteModel = deleteInfo:Add("ixModelPanel")
-	self.deleteModel:Dock(FILL)
-	self.deleteModel:SetModel(errorModel)
-	self.deleteModel:SetFOV(modelFOV)
-	self.deleteModel.PaintModel = self.deleteModel.Paint
+	self.deleteButton = vgui.Create("DImageButton", self)
+	self.deleteButton:SetMaterial(Material("icon16/cross.png"))
+	self.deleteButton:SetSize(16, 16)
+	self.deleteButton:SetTooltip(L("delete"))
+	self.deleteButton.DoClick = function()
+		if (!self.character) then return end
 
-	local deleteNag = self.delete:Add("Panel")
-	deleteNag:SetTall(parent:GetTall() * 0.5)
-	deleteNag:Dock(BOTTOM)
+		surface.PlaySound(SOUND_CLICK_RELEASE)
 
-	local deleteTitle = deleteNag:Add("DLabel")
-	deleteTitle:SetFont("cwMenuTextBig")
-	deleteTitle:SetText(L("areYouSure"):utf8upper())
-	deleteTitle:SetTextColor(ix.config.Get("color"))
-	deleteTitle:SizeToContents()
-	deleteTitle:Dock(TOP)
+		net.Start("ixCharacterDelete")
+			net.WriteUInt(self.character:GetID(), 32)
+		net.SendToServer()
+	end
 
-	local deleteText = deleteNag:Add("DLabel")
-	deleteText:SetFont(fontMain)
-	deleteText:SetText(L("deleteConfirm"))
-	deleteText:SetTextColor(clockworkWhite)
-	deleteText:SetContentAlignment(7)
-	deleteText:Dock(FILL)
+	self.model = vgui.Create("DModelPanel", self)
+	self.model:SetSize(96, 96)
+	self.model:SetModel(errorModel)
+	self.model:SetFOV(80)
+	self.model.Paint = function() end
 
-	-- finalize setup
-	self:SetActiveSubpanel("main", 0)
+	self:SetMouseInputEnabled(true)
 end
 
-function PANEL:OnCharacterDeleted(character)
-	if (self.bActive and #ix.characters == 0) then
-		self:SlideDown()
+function CARD:Think()
+	self.useButton:MoveTo(self:GetWide() - 140, (self:GetTall() - 16) * 0.5)
+	self.deleteButton:MoveTo(self:GetWide() - 100, (self:GetTall() - 16) * 0.5)
+	self.model:MoveTo(self:GetWide() - 96, 0)
+end
+
+function CARD:SetCharacter(character)
+	self.character = character
+
+	if (!character) then return end
+
+	self.nameLabel:SetText(string.upper(character:GetName() or ""))
+	self.model:SetModel(character:GetModel())
+
+	local faction = ix.faction.indices[character:GetFaction()]
+
+	if (faction) then
+		self.factionLabel:SetText(string.upper(faction.name or ""))
+		self.factionLabel:SetTextColor(faction.color or COLOR_WHITE)
+		self.factionColor = faction.color or COLOR_WHITE
 	end
 end
 
-function PANEL:Populate(ignoreID)
-	self.characterList:Clear()
-	self.characterList.buttons = {}
+function CARD:SetActive(bActive)
+	self.bActive = bActive
+	self.nameLabel:SetTextColor(bActive and COLOR_INFO or COLOR_WHITE)
+end
 
-	local bSelected
+function CARD:OnCursorEntered()
+	self:SetAlpha(220)
+end
 
-	-- loop backwards to preserve order since we're docking to the bottom
+function CARD:OnCursorExited()
+	self:SetAlpha(255)
+end
+
+function CARD:Paint(width, height)
+	surface.SetDrawColor(COLOR_FOREGROUND)
+	surface.DrawRect(0, 0, width, height)
+
+	surface.SetDrawColor(COLOR_BACKGROUND)
+	surface.DrawRect(0, height - 1, width, 1)
+end
+
+vgui.Register("cwReplicaCharacterCard", CARD, "Panel")
+
+--
+-- character list (clockwork cwCharacterList replication)
+--
+local PANEL = {}
+
+function PANEL:Init()
+	local parent = self:GetParent()
+
+	-- content panel at clockwork position (0.2 screen width/height)
+	self.contentPanel = self:Add("DPanel")
+	self.contentPanel:SetPos(ScrW() * 0.2, ScrH() * 0.2)
+	self.contentPanel:SetSize(ScrW() * 0.5, ScrH() * 0.5)
+	self.contentPanel.Paint = function(_, w, h)
+		surface.SetDrawColor(COLOR_BACKGROUND)
+		surface.DrawRect(0, 0, w, h)
+	end
+
+	self.scroll = vgui.Create("DPanelList", self.contentPanel)
+	self.scroll:Dock(FILL)
+	self.scroll:SetPadding(4)
+
+	self.cards = {}
+	self.activeCard = nil
+end
+
+function PANEL:OpenList()
+	self:SlideUp()
+	self:Populate()
+
+	self:GetParent().mainPanel:SetupNavigation(self)
+end
+
+function PANEL:OnPrevious()
+	if (#self.cards < 2) then return end
+
+	local index = table.KeyFromValue(self.cards, self.activeCard)
+
+	if (index and index > 1) then
+		self:OnCardClicked(self.cards[index - 1])
+	end
+end
+
+function PANEL:OnNext()
+	if (#self.cards < 2) then return end
+
+	local index = table.KeyFromValue(self.cards, self.activeCard)
+
+	if (index and index < #self.cards) then
+		self:OnCardClicked(self.cards[index + 1])
+	end
+end
+
+function PANEL:CancelToMain()
+	self:SlideDown()
+
+	local mainPanel = self:GetParent().mainPanel
+	mainPanel:SetupNavigation(nil)
+	mainPanel:Undim()
+end
+
+function PANEL:OnCardClicked(card)
+	for _, v in ipairs(self.cards) do
+		v:SetActive(v == card)
+	end
+
+	self.activeCard = card
+
+	local parent = self:GetParent()
+
+	if (parent.mainPanel.FadeModelPanel and card and card.character) then
+		parent.mainPanel:FadeModelPanel(card.character:GetModel())
+	end
+end
+
+function PANEL:Populate()
+	self.scroll:Clear()
+	self.cards = {}
+
 	for i = 1, #ix.characters do
-		local id = ix.characters[i]
-		local character = ix.char.loaded[id]
+		local character = ix.char.loaded[ix.characters[i]]
 
-		if (!character or character:GetID() == ignoreID) then
+		if (!character) then
 			continue
 		end
 
-		local index = character:GetFaction()
-		local faction = ix.faction.indices[index]
-		local color = faction and faction.color or color_white
+		local card = vgui.Create("cwReplicaCharacterCard", self.scroll)
+		card:SetCharacter(character)
+		self.scroll:AddItem(card)
 
-		local button = self.characterList:Add("ixMenuSelectionButton")
-		button:SetBackgroundColor(color)
-		button:SetText(character:GetName())
-		button:SetFont(fontMain)
-		button:SizeToContents()
-		button:SetButtonList(self.characterList.buttons)
-		button.character = character
-		button.OnSelected = function(panel)
-			self:OnCharacterButtonSelected(panel)
-		end
-
-		-- clockwork look: schema faction icon on the row when we have one
-		local icon = faction and factionIcons[string.lower(faction.name or "")]
-
-		if (icon) then
-			local rowIcon = vgui.Create("DImage", button)
-			rowIcon:SetMaterial(Material(icon))
-			rowIcon:SetSize(16, 16)
-
-			local baseLayout = button.PerformLayout
-
-			button.PerformLayout = function(p, w, h)
-				if (baseLayout) then
-					baseLayout(p, w, h)
-				end
-
-				rowIcon:SetPos(w - 24, (h - 16) * 0.5)
-			end
-		end
-
-		-- select currently loaded character if available
-		local localCharacter = LocalPlayer().GetCharacter and LocalPlayer():GetCharacter()
-
-		if (localCharacter and character:GetID() == localCharacter:GetID()) then
-			button:SetSelected(true)
-			self.characterList:ScrollToChild(button)
-
-			bSelected = true
-		end
+		table.insert(self.cards, card)
 	end
 
-	if (!bSelected) then
-		local buttons = self.characterList.buttons
-
-		if (#buttons > 0) then
-			local button = buttons[#buttons]
-
-			button:SetSelected(true)
-			self.characterList:ScrollToChild(button)
-		else
-			self.character = nil
-		end
+	if (#self.cards > 0) then
+		self:OnCardClicked(self.cards[1])
 	end
-
-	self.characterList:SizeToContents()
 end
 
 function PANEL:OnSlideUp()
 	self.bActive = true
-	self:Populate()
 end
 
 function PANEL:OnSlideDown()
 	self.bActive = false
 end
 
-function PANEL:OnCharacterButtonSelected(panel)
-	self.carousel:SetActiveCharacter(panel.character)
-	self.character = panel.character
+function PANEL:OnCharacterDeleted(character)
+	for i, card in ipairs(self.cards) do
+		if (card.character == character or (character and card.character and card.character:GetID() == character:GetID())) then
+			table.RemoveByValue(self.cards, card)
+			card:Remove()
+
+			break
+		end
+	end
+
+	if (#self.cards == 0) then
+		self.activeCard = nil
+
+		self.emptyLabel = self.scroll:Add("DLabel")
+		self.emptyLabel:SetFont("cwMenuTextSmall")
+		self.emptyLabel:SetContentAlignment(5)
+		self.emptyLabel:SetText(string.upper(L("unknown") or "none"))
+		self.emptyLabel:SizeToContents()
+		self.emptyLabel:SetPos(0, 0)
+	end
+
+	if (#ix.characters <= 0) then
+		self:GetParent().mainPanel.loadButton:SetDisabled(true)
+	end
 end
 
 function PANEL:Paint(width, height)
-	derma.SkinFunc("PaintCharacterLoadBackground", self, width, height)
 end
 
-vgui.Register("ixCharMenuLoad", PANEL, "ixCharMenuPanel")
+vgui.Register("ixCharMenuLoad", PANEL, "ixSubpanelParent")
+

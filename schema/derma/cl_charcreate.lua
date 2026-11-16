@@ -1,12 +1,23 @@
+--[[
+	Clockwork character creation replicated inside the schema's helix derma file.
+	Design: Clockwork cl_character.lua stages via cwBasicForm (native DForm +
+	DComboBox, CloudSixteen look: dark form, combo selection, form text entries,
+	segmented progress bar, bottom navigation). Mechanics: helix payload system,
+	ix.char.vars validation, ix.faction/ix.class/ix.attributes registries,
+	helix net messages. Fonts/images are created and mapped by
+	cl_character.lua (loads first).
+]]
 
-local padding = ScreenScale(32)
+local COLOR_BACKGROUND = Color(0, 0, 0, 125)
+local COLOR_FOREGROUND = Color(50, 50, 50, 125)
+local COLOR_TARGETID = Color(50, 75, 100, 255)
+local COLOR_WHITE = Color(255, 255, 255, 255)
+local COLOR_INFO = Color(255, 200, 88, 255)
 
--- clockwork fonts (created by cl_character.lua, which loads first in this directory)
-local fontSmall = "cwMenuTextSmall"
-local fontMain = "cwMainText"
+local SOUND_CLICK_RELEASE = "ui/buttonclickrelease.wav"
 
 -- schema faction icons (content/materials/desolation/factions)
-local factionIcons = {
+local FACTION_ICONS = {
 	citizen = "desolation/factions/citizen.png",
 	metropolice = "desolation/factions/mpf.png",
 	ota = "desolation/factions/ota.png",
@@ -15,262 +26,297 @@ local factionIcons = {
 	vortigaunt = "desolation/factions/vortigaunt.png"
 }
 
--- clockwork look: small icon in front of a menu button's text
-local function AddButtonIcon(panel, materialPath)
-	local icon = vgui.Create("DImage", panel)
-	icon:SetMaterial(Material(materialPath))
-	icon:SetSize(16, 16)
+local animationTime = 0.5
+local errorModel = "models/error.mdl"
 
-	local base = panel.PerformLayout
-
-	panel.PerformLayout = function(p, w, h)
-		if (base) then
-			base(p, w, h)
-		end
-
-		icon:SetPos(6, (h - 16) * 0.5)
-	end
-
-	panel:SetTextInset(26, 0)
-	panel:SizeToContents()
-end
-
--- create character panel
-DEFINE_BASECLASS("ixCharMenuPanel")
 local PANEL = {}
 
 function PANEL:Init()
-	local parent = self:GetParent()
-	local halfWidth = parent:GetWide() * 0.5 - (padding * 2)
-	local halfHeight = parent:GetTall() * 0.5 - (padding * 2)
-	local modelFOV = (ScrW() > ScrH() * 1.8) and 100 or 78
+	self.payload = {}
+	self.stages = {}
+	self.currentStage = 1
+	self.bIsActive = false
 
-	self:ResetPayload(true)
-
-	self.factionButtons = {}
-	self.repopulatePanels = {}
-
-	-- faction selection subpanel
-	self.factionPanel = self:AddSubpanel("faction", true)
-	self.factionPanel:SetTitle("chooseFaction")
-	self.factionPanel.OnSetActive = function()
-		-- if we only have one faction, we are always selecting that one so we can skip to the description section
-		if (#self.factionButtons == 1) then
-			self:SetActiveSubpanel("description", 0)
-		end
+	-- content panel at clockwork position (0.2 screen width/height)
+	self.contentPanel = self:Add("DPanel")
+	self.contentPanel:SetPos(ScrW() * 0.2, ScrH() * 0.2)
+	self.contentPanel:SetSize(ScrW() * 0.5, ScrH() * 0.5)
+	self.contentPanel.Paint = function(_, w, h)
+		surface.SetDrawColor(COLOR_BACKGROUND)
+		surface.DrawRect(0, 0, w, h)
 	end
 
-	local modelList = self.factionPanel:Add("Panel")
-	modelList:Dock(RIGHT)
-	modelList:SetSize(halfWidth + padding * 2, halfHeight)
+	self.stageContainer = vgui.Create("DPanel", self.contentPanel)
+	self.stageContainer:Dock(FILL)
+	self.stageContainer.Paint = function() end
 
-	local proceed = modelList:Add("ixMenuButton")
-	proceed:SetText("proceed")
-	proceed:SetFont(fontSmall)
-	proceed:SetContentAlignment(6)
-	proceed:Dock(BOTTOM)
-	proceed:SizeToContents()
-	proceed.DoClick = function()
-		self.progress:IncrementProgress()
-
-		self:Populate()
-		self:SetActiveSubpanel("description")
-	end
-
-	self.factionModel = modelList:Add("ixModelPanel")
-	self.factionModel:Dock(FILL)
-	self.factionModel:SetModel("models/error.mdl")
-	self.factionModel:SetFOV(modelFOV)
-	self.factionModel.PaintModel = self.factionModel.Paint
-
-	self.factionButtonsPanel = self.factionPanel:Add("ixCharMenuButtonList")
-	self.factionButtonsPanel:SetWide(halfWidth)
-	self.factionButtonsPanel:Dock(FILL)
-
-	local factionBack = self.factionPanel:Add("ixMenuButton")
-	factionBack:SetText("return")
-	factionBack:SetFont(fontSmall)
-	factionBack:SizeToContents()
-	factionBack:Dock(BOTTOM)
-	factionBack.DoClick = function()
-		self.progress:DecrementProgress()
-
-		self:SetActiveSubpanel("faction", 0)
-		self:SlideDown()
-
-		parent.mainPanel:Undim()
-	end
-
-	-- character customization subpanel
-	self.description = self:AddSubpanel("description")
-	self.description:SetTitle("chooseDescription")
-
-	local descriptionModelList = self.description:Add("Panel")
-	descriptionModelList:Dock(LEFT)
-	descriptionModelList:SetSize(halfWidth, halfHeight)
-
-	local descriptionBack = descriptionModelList:Add("ixMenuButton")
-	descriptionBack:SetText("return")
-	descriptionBack:SetFont(fontSmall)
-	descriptionBack:SetContentAlignment(4)
-	descriptionBack:SizeToContents()
-	descriptionBack:Dock(BOTTOM)
-	descriptionBack.DoClick = function()
-		self.progress:DecrementProgress()
-
-		if (#self.factionButtons == 1) then
-			factionBack:DoClick()
-		else
-			self:SetActiveSubpanel("faction")
-		end
-	end
-
-	self.descriptionModel = descriptionModelList:Add("ixModelPanel")
-	self.descriptionModel:Dock(FILL)
-	self.descriptionModel:SetModel(self.factionModel:GetModel())
-	self.descriptionModel:SetFOV(modelFOV - 13)
-	self.descriptionModel.PaintModel = self.descriptionModel.Paint
-
-	self.descriptionPanel = self.description:Add("Panel")
-	self.descriptionPanel:SetWide(halfWidth + padding * 2)
-	self.descriptionPanel:Dock(RIGHT)
-
-	local descriptionProceed = self.descriptionPanel:Add("ixMenuButton")
-	descriptionProceed:SetText("proceed")
-	descriptionProceed:SetFont(fontSmall)
-	descriptionProceed:SetContentAlignment(6)
-	descriptionProceed:SizeToContents()
-	descriptionProceed:Dock(BOTTOM)
-	descriptionProceed.DoClick = function()
-		if (self:VerifyProgression("description")) then
-			-- there are no panels on the attributes section other than the create button, so we can just create the character
-			if (#self.attributesPanel:GetChildren() < 2) then
-				self:SendPayload()
-				return
-			end
-
-			self.progress:IncrementProgress()
-			self:SetActiveSubpanel("attributes")
-		end
-	end
-
-	-- attributes subpanel
-	self.attributes = self:AddSubpanel("attributes")
-	self.attributes:SetTitle("chooseSkills")
-
-	local attributesModelList = self.attributes:Add("Panel")
-	attributesModelList:Dock(LEFT)
-	attributesModelList:SetSize(halfWidth, halfHeight)
-
-	local attributesBack = attributesModelList:Add("ixMenuButton")
-	attributesBack:SetText("return")
-	attributesBack:SetFont(fontSmall)
-	attributesBack:SetContentAlignment(4)
-	attributesBack:SizeToContents()
-	attributesBack:Dock(BOTTOM)
-	attributesBack.DoClick = function()
-		self.progress:DecrementProgress()
-		self:SetActiveSubpanel("description")
-	end
-
-	self.attributesModel = attributesModelList:Add("ixModelPanel")
-	self.attributesModel:Dock(FILL)
-	self.attributesModel:SetModel(self.factionModel:GetModel())
-	self.attributesModel:SetFOV(modelFOV - 13)
-	self.attributesModel.PaintModel = self.attributesModel.Paint
-
-	self.attributesPanel = self.attributes:Add("Panel")
-	self.attributesPanel:SetWide(halfWidth + padding * 2)
-	self.attributesPanel:Dock(RIGHT)
-
-	local create = self.attributesPanel:Add("ixMenuButton")
-	create:SetText("finish")
-	create:SetFont(fontSmall)
-	create:SetContentAlignment(6)
-	create:SizeToContents()
-	create:Dock(BOTTOM)
-	create.DoClick = function()
-		self:SendPayload()
-	end
-
-	-- creation progress panel
-	self.progress = self:Add("ixSegmentedProgress")
-	self.progress:SetBarColor(ix.config.Get("color"))
-	self.progress:SetSize(parent:GetWide(), 0)
-	self.progress:SizeToContents()
-	self.progress:SetPos(0, parent:GetTall() - self.progress:GetTall())
-
-	-- setup payload hooks
-	self:AddPayloadHook("model", function(value)
-		local faction = ix.faction.indices[self.payload.faction]
-
-		if (faction) then
-			local model = faction:GetModels(LocalPlayer())[value]
-
-			-- assuming bodygroups
-			if (istable(model)) then
-				self.factionModel:SetModel(model[1], model[2] or 0, model[3])
-				self.descriptionModel:SetModel(model[1], model[2] or 0, model[3])
-				self.attributesModel:SetModel(model[1], model[2] or 0, model[3])
-			else
-				self.factionModel:SetModel(model)
-				self.descriptionModel:SetModel(model)
-				self.attributesModel:SetModel(model)
-			end
-		end
-	end)
-
-	-- setup character creation hooks
-	net.Receive("ixCharacterAuthed", function()
-		timer.Remove("ixCharacterCreateTimeout")
-		self.awaitingResponse = false
-
-		local id = net.ReadUInt(32)
-		local indices = net.ReadUInt(6)
-		local charList = {}
-
-		for _ = 1, indices do
-			charList[#charList + 1] = net.ReadUInt(32)
-		end
-
-		ix.characters = charList
-
-		self:SlideDown()
-
-		if (!IsValid(self) or !IsValid(parent)) then
-			return
-		end
-
-		if (LocalPlayer():GetCharacter()) then
-			parent.mainPanel:Undim()
-			parent:ShowNotice(2, L("charCreated"))
-		elseif (id) then
-			self.bMenuShouldClose = true
-
-			net.Start("ixCharacterChoose")
-				net.WriteUInt(id, 32)
-			net.SendToServer()
-		else
-			self:SlideDown()
-		end
-	end)
-
-	net.Receive("ixCharacterAuthFailed", function()
-		timer.Remove("ixCharacterCreateTimeout")
-		self.awaitingResponse = false
-
-		local fault = net.ReadString()
-		local args = net.ReadTable()
-
-		self:SlideDown()
-
-		parent.mainPanel:Undim()
-		parent:ShowNotice(3, L(fault, unpack(args)))
-	end)
+	self:BuildStages()
 end
 
-function PANEL:SendPayload()
-	if (self.awaitingResponse or !self:VerifyProgression()) then
+--
+-- stage construction (clockwork cwBasicForm style = native DForm)
+--
+function PANEL:BuildStages()
+	-- faction stage
+	local factionStage = self:CreateStage(L("faction") or "faction")
+
+	self.factionCombo = vgui.Create("DComboBox", factionStage)
+	self.factionCombo:Dock(TOP)
+	self.factionCombo:SetTall(24)
+
+	for _, v in SortedPairs(ix.faction.indices) do
+		if (v.index == FACTION_PLAYER or (LocalPlayer().HasWhitelist and LocalPlayer():HasWhitelist(v.uniqueID))) then
+			local icon = FACTION_ICONS[string.lower(v.uniqueID or "")]
+			self.factionCombo:AddItem(string.upper(v.name or ""), icon and Material(icon) or nil, v.index)
+		end
+	end
+
+	self.factionCombo.OnSelect = function(combo, index, value, data)
+		self.payload.faction = data
+
+		local faction = ix.faction.indices[data]
+
+		if (faction) then
+			self:GetParent().mainPanel:FadeModelPanel(faction.models and faction.models[1] or errorModel)
+		end
+	end
+
+	-- variable stages (ix.char.vars with categories Ã¢ÂÂ helix data flow)
+	local varCategories = {}
+
+	for name, var in pairs(ix.char.vars) do
+		if (var.OnDisplay and var.category and var.category != "model") then
+			varCategories[var.category] = varCategories[var.category] or {}
+			table.insert(varCategories[var.category], {name = name, var = var})
+		end
+	end
+
+	for category, vars in SortedPairs(varCategories) do
+		local stage = self:CreateStage(L(category) or category)
+
+		for _, v in ipairs(vars) do
+			local label = vgui.Create("DLabel", stage)
+			label:SetFont("cwMenuTextTiny")
+			label:SetText(L(v.name) or v.name)
+			label:SetDark(true)
+			label:Dock(TOP)
+
+			local entry = vgui.Create("DTextEntry", stage)
+			entry:Dock(TOP)
+			entry:SetTall(24)
+			entry:SetFont("cwMenuTextSmall")
+
+			local fieldName = v.name
+
+			entry.OnChange = function(panel)
+				self.payload[fieldName] = panel:GetText()
+			end
+
+			v.field = entry
+		end
+	end
+
+	-- attributes stage (if the schema defines any)
+	if (ix.attributes and ix.attributes.list and Next(ix.attributes.list)) then
+		local attributeStage = self:CreateStage(L("attributes") or "attributes")
+		self.attributeStage = attributeStage
+
+		local pointsLine = vgui.Create("DLabel", attributeStage)
+		pointsLine:SetFont("cwMonoText")
+		pointsLine:SetDark(true)
+		pointsLine:Dock(TOP)
+
+		self.pointsLine = pointsLine
+
+		self.UpdatePointsLine = function()
+			local total, spent = 0, 0
+
+			for uniqueID, attribute in pairs(ix.attributes.list) do
+				total = total + (self.payload[uniqueID] or 0)
+			end
+
+			pointsLine:SetText(string.upper(L("points") or "points") .. ": " .. total)
+			pointsLine:SizeToContents()
+		end
+
+		for uniqueID, attribute in SortedPairs(ix.attributes.list) do
+			local baseValue = math.Round((attribute and attribute.startingAmount) or 0)
+			self.payload[uniqueID] = baseValue
+
+			local row = vgui.Create("Panel", attributeStage)
+			row:Dock(TOP)
+			row:SetTall(24)
+			row.Paint = function() end
+
+			local icon = FACTION_ICONS[string.lower(uniqueID)]
+			local iconImage = vgui.Create("DImage", row)
+			iconImage:SetMaterial(Material("desolation/attributes/" .. string.lower(uniqueID) .. ".png"))
+			iconImage:SetSize(16, 16)
+			iconImage:Dock(LEFT)
+			iconImage:SetMarginLeft(4)
+
+			local nameOrder = (attribute and attribute.name) or uniqueID
+
+			local nameOrderLabel = vgui.Create("DLabel", row)
+			nameOrderLabel:SetFont("cwMainText")
+			nameOrderLabel:SetText(L(nameOrder) or nameOrder)
+			nameOrderLabel:SetDark(true)
+			nameOrderLabel:Dock(LEFT)
+			nameOrderLabel:SetMarginLeft(6)
+
+			local valueLabel = vgui.Create("DLabel", row)
+			valueLabel:SetFont("cwMainText")
+			valueLabel:SetTextColor(COLOR_INFO)
+			valueLabel:Dock(LEFT)
+			valueLabel:SetMarginLeft(8)
+
+			local function UpdateValue()
+				valueLabel:SetText(tostring(self.payload[uniqueID] or 0))
+				valueLabel:SizeToContents()
+			end
+
+			local subButton = vgui.Create("DImageButton", row)
+			subButton:SetMaterial(Material("icon16/delete.png"))
+			subButton:SetSize(16, 16)
+			subButton:Dock(LEFT)
+			subButton:SetMarginLeft(8)
+			subButton.DoClick = function()
+				local minimum = math.Round((attribute and attribute:GetMinimumRaiseAmount()) or 0)
+
+				if ((self.payload[uniqueID] or 0) <= minimum) then
+					return
+				end
+
+				self.payload[uniqueID] = self.payload[uniqueID] - 1
+				surface.PlaySound(SOUND_CLICK_RELEASE)
+				UpdateValue()
+
+				if (self.UpdatePointsLine) then
+					self:UpdatePointsLine()
+				end
+			end
+
+			local addRow = row
+
+			local addButton = vgui.Create("DImageButton", row)
+			addButton:SetMaterial(Material("icon16/add.png"))
+			addButton:SetSize(16, 16)
+			addButton:Dock(LEFT)
+			addButton:SetMarginLeft(8)
+			addButton.DoClick = function()
+				if ((self.payload[uniqueID] or 0) >= 10) then
+					return
+				end
+
+				self.payload[uniqueID] = self.payload[uniqueID] + 1
+				surface.PlaySound(SOUND_CLICK_RELEASE)
+				UpdateValue()
+
+				if (self.UpdatePointsLine) then
+					self:UpdatePointsLine()
+				end
+			end
+
+			UpdateValue()
+		end
+	end
+
+	-- finalize the stage list
+	local order = {"faction"}
+
+	for category in pairs(varCategories) do
+		table.insert(order, category)
+	end
+
+	if (self.attributeStage) then
+		table.insert(order, "attributes")
+	end
+
+	self.stageOrder = order
+
+	for _, name in ipairs(order) do
+		table.insert(self.stages, {name = name, panel = self.stagePanels[name]})
+	end
+end
+
+function PANEL:CreateStage(name)
+	self.stagePanels = self.stagePanels or {}
+
+	local form = vgui.Create("DForm", self.stageContainer)
+	form:SetName(string.upper(L(name) or name))
+	form:Dock(TOP)
+	form:SetVisible(false)
+
+	self.stagePanels[name] = form
+
+	return form
+end
+
+function PANEL:FindFactionByLabel(label)
+	for _, v in pairs(ix.faction.indices) do
+		if (string.upper(v.name or "") == label) then
+			return v
+		end
+	end
+end
+
+--
+-- navigation contract (main panel bottom nav drives the wizard)
+--
+function PANEL:StartWizard()
+	self.currentStage = 1
+	self:ShowStage()
+	self:SlideUp()
+
+	self:GetParent().mainPanel:SetupNavigation(self)
+end
+
+function PANEL:ShowStage()
+	for _, stage in ipairs(self.stages) do
+		stage.panel:SetVisible(self.stages[self.currentStage] == stage)
+	end
+end
+
+function PANEL:OnPrevious()
+	if (self.currentStage > 1) then
+		self.currentStage = self.currentStage - 1
+		self:ShowStage()
+	end
+end
+
+function PANEL:OnNext()
+	if (self.currentStage < #self.stages) then
+		self.currentStage = self.currentStage + 1
+		self:ShowStage()
+	else
+		self:Finish()
+	end
+end
+
+function PANEL:CancelToMain()
+	self:SlideDown()
+
+	local mainPanel = self:GetParent().mainPanel
+	mainPanel:SetupNavigation(nil)
+	mainPanel:Undim()
+end
+
+function PANEL:GetProgressStages()
+	local out = {}
+
+	for i, stage in ipairs(self.stages) do
+		table.insert(out, {name = stage.name, completed = i < self.currentStage})
+	end
+
+	return out
+end
+
+function PANEL:Finish()
+	if (self.awaitingResponse or self.payload.faction == nil) then
+		if (self.payload.faction == nil) then
+			self:GetParent():ShowNotice(3, L("faction") or "faction")
+		end
+
 		return
 	end
 
@@ -278,18 +324,15 @@ function PANEL:SendPayload()
 
 	timer.Create("ixCharacterCreateTimeout", 10, 1, function()
 		if (IsValid(self) and self.awaitingResponse) then
-			local parent = self:GetParent()
-
 			self.awaitingResponse = false
 			self:SlideDown()
 
-			parent.mainPanel:Undim()
-			parent:ShowNotice(3, L("unknownError"))
+			self:GetParent().mainPanel:Undim()
+			self:GetParent():ShowNotice(3, L("unknownError") or "unknown error")
 		end
 	end)
 
-	self.payload:Prepare()
-
+	-- helix net flow (verbatim message name and payload format)
 	net.Start("ixCharacterCreate")
 	net.WriteUInt(table.Count(self.payload), 8)
 
@@ -301,247 +344,71 @@ function PANEL:SendPayload()
 	net.SendToServer()
 end
 
-function PANEL:OnSlideUp()
-	self:ResetPayload()
-	self:Populate()
-	self.progress:SetProgress(1)
+function PANEL:OnCharAuthed()
+	timer.Remove("ixCharacterCreateTimeout")
+	self.awaitingResponse = false
 
-	-- the faction subpanel will skip to next subpanel if there is only one faction to choose from,
-	-- so we don't have to worry about it here
-	self:SetActiveSubpanel("faction", 0)
+	local id = net.ReadUInt(32)
+	local indices = net.ReadUInt(6)
+	local charList = {}
+
+	for _ = 1, indices do
+		charList[#charList + 1] = net.ReadUInt(32)
+	end
+
+	ix.characters = charList
+
+	self:SlideDown()
+
+	local parent = self:GetParent()
+
+	parent.mainPanel.loadButton:SetDisabled(#ix.characters < 1)
+	parent.mainPanel:Undim()
+	parent:ShowNotice(1, L("create") or "create")
+end
+
+function PANEL:OnCharAuthFailed()
+	timer.Remove("ixCharacterCreateTimeout")
+	self.awaitingResponse = false
+
+	local fault = net.ReadString()
+	local args = {}
+
+	self:SlideDown()
+
+	local parent = self:GetParent()
+
+	parent.mainPanel:SetupNavigation(nil)
+	parent.mainPanel:Undim()
+	parent:ShowNotice(3, L(fault, unpack(args)))
+end
+
+net.Receive("ixCharacterAuthed", function()
+	local menu = ix.gui.characterMenu
+
+	if (IsValid(menu) and IsValid(menu.newCharacterPanel)) then
+		menu.newCharacterPanel:OnCharAuthed()
+	end
+end)
+
+net.Receive("ixCharacterAuthFailed", function()
+	local menu = ix.gui.characterMenu
+
+	if (IsValid(menu) and IsValid(menu.newCharacterPanel)) then
+		menu.newCharacterPanel:OnCharAuthFailed()
+	end
+end)
+
+function PANEL:OnSlideUp()
+	self.bIsActive = true
 end
 
 function PANEL:OnSlideDown()
-end
-
-function PANEL:ResetPayload(bWithHooks)
-	if (bWithHooks) then
-		self.hooks = {}
-	end
-
-	self.payload = {}
-
-	-- TODO: eh..
-	function self.payload.Set(payload, key, value)
-		self:SetPayload(key, value)
-	end
-
-	function self.payload.AddHook(payload, key, callback)
-		self:AddPayloadHook(key, callback)
-	end
-
-	function self.payload.Prepare(payload)
-		self.payload.Set = nil
-		self.payload.AddHook = nil
-		self.payload.Prepare = nil
-	end
-end
-
-function PANEL:SetPayload(key, value)
-	self.payload[key] = value
-	self:RunPayloadHook(key, value)
-end
-
-function PANEL:AddPayloadHook(key, callback)
-	if (!self.hooks[key]) then
-		self.hooks[key] = {}
-	end
-
-	self.hooks[key][#self.hooks[key] + 1] = callback
-end
-
-function PANEL:RunPayloadHook(key, value)
-	local hooks = self.hooks[key] or {}
-
-	for _, v in ipairs(hooks) do
-		v(value)
-	end
-end
-
-function PANEL:GetContainerPanel(name)
-	-- TODO: yuck
-	if (name == "description") then
-		return self.descriptionPanel
-	elseif (name == "attributes") then
-		return self.attributesPanel
-	end
-
-	return self.descriptionPanel
-end
-
-function PANEL:AttachCleanup(panel)
-	self.repopulatePanels[#self.repopulatePanels + 1] = panel
-end
-
-function PANEL:Populate()
-	if (!self.bInitialPopulate) then
-		-- setup buttons for the faction panel
-		-- TODO: make this a bit less janky
-		local lastSelected
-
-		for _, v in pairs(self.factionButtons) do
-			if (v:GetSelected()) then
-				lastSelected = v.faction
-			end
-
-			if (IsValid(v)) then
-				v:Remove()
-			end
-		end
-
-		self.factionButtons = {}
-
-		for _, v in SortedPairs(ix.faction.teams) do
-			if (ix.faction.HasWhitelist(v.index)) then
-				local button = self.factionButtonsPanel:Add("ixMenuSelectionButton")
-				button:SetBackgroundColor(v.color or color_white)
-				button:SetText(L(v.name):utf8upper())
-				button:SetFont(fontMain)
-
-				local icon = factionIcons[string.lower(tostring(v.name))]
-
-				if (icon) then
-					AddButtonIcon(button, icon)
-				else
-					button:SizeToContents()
-				end
-				button:SetButtonList(self.factionButtons)
-				button.faction = v.index
-				button.OnSelected = function(panel)
-					local faction = ix.faction.indices[panel.faction]
-					local models = faction:GetModels(LocalPlayer())
-
-					self.payload:Set("faction", panel.faction)
-					self.payload:Set("model", math.random(1, #models))
-				end
-
-				if ((lastSelected and lastSelected == v.index) or (!lastSelected and v.isDefault)) then
-					button:SetSelected(true)
-					lastSelected = v.index
-				end
-			end
-		end
-	end
-
-	-- remove panels created for character vars
-	for i = 1, #self.repopulatePanels do
-		self.repopulatePanels[i]:Remove()
-	end
-
-	self.repopulatePanels = {}
-
-	-- payload is empty because we attempted to send it - for whatever reason we're back here again so we need to repopulate
-	if (!self.payload.faction) then
-		for _, v in pairs(self.factionButtons) do
-			if (v:GetSelected()) then
-				v:SetSelected(true)
-				break
-			end
-		end
-	end
-
-	self.factionButtonsPanel:SizeToContents()
-
-	local zPos = 1
-
-	-- set up character vars
-	for k, v in SortedPairsByMemberValue(ix.char.vars, "index") do
-		if (!v.bNoDisplay and k != "__SortedIndex") then
-			local container = self:GetContainerPanel(v.category or "description")
-
-			if (v.ShouldDisplay and v:ShouldDisplay(container, self.payload) == false) then
-				continue
-			end
-
-			local panel
-
-			-- if the var has a custom way of displaying, we'll use that instead
-			if (v.OnDisplay) then
-				panel = v:OnDisplay(container, self.payload)
-			elseif (isstring(v.default)) then
-				panel = container:Add("ixTextEntry")
-				panel:Dock(TOP)
-				panel:SetFont(fontSmall)
-				panel:SetUpdateOnType(true)
-				panel.OnValueChange = function(this, text)
-					self.payload:Set(k, text)
-				end
-			end
-
-			if (IsValid(panel)) then
-				-- add label for entry
-				local label = container:Add("DLabel")
-				label:SetFont("cwInfoTextFont")
-				label:SetText(L(k):utf8upper())
-				label:SizeToContents()
-				label:DockMargin(0, 16, 0, 2)
-				label:Dock(TOP)
-
-				-- we need to set the docking order so the label is above the panel
-				label:SetZPos(zPos - 1)
-				panel:SetZPos(zPos)
-
-				self:AttachCleanup(label)
-				self:AttachCleanup(panel)
-
-				if (v.OnPostSetup) then
-					v:OnPostSetup(panel, self.payload)
-				end
-
-				zPos = zPos + 2
-			end
-		end
-	end
-
-	if (!self.bInitialPopulate) then
-		-- setup progress bar segments
-		if (#self.factionButtons > 1) then
-			self.progress:AddSegment("@faction")
-		end
-
-		self.progress:AddSegment("@description")
-
-		if (#self.attributesPanel:GetChildren() > 1) then
-			self.progress:AddSegment("@skills")
-		end
-
-		-- we don't need to show the progress bar if there's only one segment
-		if (#self.progress:GetSegments() == 1) then
-			self.progress:SetVisible(false)
-		end
-	end
-
-	self.bInitialPopulate = true
-end
-
-function PANEL:VerifyProgression(name)
-	for k, v in SortedPairsByMemberValue(ix.char.vars, "index") do
-		if (name ~= nil and (v.category or "description") != name) then
-			continue
-		end
-
-		local value = self.payload[k]
-
-		if (!v.bNoDisplay or v.OnValidate) then
-			if (v.OnValidate) then
-				local result = {v:OnValidate(value, self.payload, LocalPlayer())}
-
-				if (result[1] == false) then
-					self:GetParent():ShowNotice(3, L(unpack(result, 2)))
-					return false
-				end
-			end
-
-			self.payload[k] = value
-		end
-	end
-
-	return true
+	self.bIsActive = false
 end
 
 function PANEL:Paint(width, height)
-	derma.SkinFunc("PaintCharacterCreateBackground", self, width, height)
-	BaseClass.Paint(self, width, height)
 end
 
-vgui.Register("ixCharMenuNew", PANEL, "ixCharMenuPanel")
+vgui.Register("ixCharMenuNew", PANEL, "ixSubpanelParent")
+
