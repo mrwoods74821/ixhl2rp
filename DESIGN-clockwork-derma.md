@@ -9,10 +9,27 @@ where Helix has the equivalent screen. Character menu is the flagship: horizonta
 title centered (this file's original task, now folded into the full Clockwork layout).
 
 ## Architecture
-- `schema/derma/` — the 29 Clockwork files, verbatim, Clockwork names kept (`cw*` registrations;
-  the set is self-contained). They land under Helix's filename where Helix has the counterpart
-  (character/menu/menubutton/inventory/storage/scoreboard/settings/business/classes/spawnicon/
-  voice/attribute) and register under Clockwork's own names so Helix registrations never collide.
+- **Takeover:** `schema/derma/cl_zclockworkreplace.lua` (loads last in the schema derma dir)
+  re-registers each Helix entry class with the Clockwork implementation table
+  (merge: Clockwork methods win; Helix-only methods the framework calls on
+  instances are kept). Pairs: ixCharMenu←cwCharacterMenu, ixMenu←cwMenu,
+  ixMenuButton←cwMenuButton, ixClasses←cwClasses, ixBusiness←cwBusiness,
+  ixScoreboard←cwScoreboard, ixSettings←cwSettings, ixSpawnIcon←cwSpawnIcon,
+  ixStorageView←cwStorage. Clockwork's cl_noticebar already registers
+  ixNoticeBar directly.
+- **Kept Helix per operator decision: the inventory grid system**
+  (ixInventory/ixItemIcon and everything the grid uses — Clockwork's own
+  inventory system has no Helix data provider).
+- `schema/derma/` — the 29 Clockwork files, verbatim, Clockwork names kept;
+  they land under Helix's filename where Helix has the counterpart. The
+  panels capture `local Clockwork = Clockwork;` at file scope, so the compat
+  layer MUST define Clockwork as a GLOBAL (it does; loader order verified:
+  schema libs (line 43) include before schema derma (line 49) in sh_plugin.lua).
+- `schema/libs/cl_clockwork_compat.lua` — the Clockwork.* surface: ~150
+  [PORTED] bodies extracted nesting-aware from Clockwork's own sources
+  (block-depth tracking; strings/comments protected — the first version used
+  a naive line scan that corrupted every function containing a loop).
+  [ADAPTER]s documented in-file.
 - `schema/libs/cl_clockwork_compat.lua` — implements exactly the `Clockwork.*` surface the panels
   call (full static audit). `[PORTED]` bodies verbatim from Clockwork's own sources (kernel 19+,
   option 5+, fonts, theme, plugin, lang incl. global `T`, datastream→netstream signature adapter,
@@ -26,9 +43,6 @@ title centered (this file's original task, now folded into the full Clockwork la
     (Clockwork admin flags), `PlaySound`→option sound, `GetSharedVar("Cash")`→`GetMoney()`.
   - `Player:HasInitialized()` — Clockwork's per-player init flag, Helix equivalent = local
     character known.
-- `schema/derma/cl_ixcharmenu.lua` — this session's earlier Helix-panel override (top bar,
-  centered title) renamed so the Clockwork file keeps `cl_character.lua`; still effective
-  (schema derma loads after framework derma; `vgui.GetControlTable` mutation pattern).
 - Loader order verified: schema libs load before schema derma; schema derma loads after core derma.
 - GMod ships the `icon16/*` set natively; desolation content covers the schema's own icons —
   no asset copy needed.

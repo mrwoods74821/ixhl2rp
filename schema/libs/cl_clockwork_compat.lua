@@ -7,6 +7,10 @@
 	(© CloudSixteen.com — kurozael@gmail.com).
 	[ADAPTER] = backed by Helix registries (ix.*) or documented defaults.
 
+	Clockwork is GLOBAL here: the copied panels capture it with
+	`local Clockwork = Clockwork;` at file scope, exactly as they do in
+	real Clockwork where the kernel defines it globally.
+
 	Load order: schema libs load before schema derma; netstream resolves at
 	call time (loaded from schema/libs/thirdparty by the schema loader).
 --------------------------------------------------------------------------]]
@@ -16,46 +20,46 @@ if (!CLIENT) then return end
 local mathRound, mathFloor, mathCeil, mathClamp = math.Round, math.Floor, math.Ceiling, math.Clamp
 local unpack = table.unpack or unpack
 
-local Clockwork = Clockwork or {}
+Clockwork = Clockwork or {}
 
 -- Runtime state referenced by ported bodies (idle defaults; draw paths no-op)
-Clockwork.BackgroundBlurs    = {}
-Clockwork.CachedTextSizes    = {}
-Clockwork.Gradients          = {}
-Clockwork.GradientTexture    = nil
-Clockwork.RecognisedNames    = {}
-Clockwork.Cinematics         = {}
-Clockwork.ScreenBlur         = false
-Clockwork.BlackFadeIn        = 0
-Clockwork.BlackFadeOut       = 0
-Clockwork.CinematicBarsAlpha  = 0
-Clockwork.CinematicBarsDrawn  = false
+Clockwork.BackgroundBlurs = Clockwork.BackgroundBlurs or {}
+Clockwork.CachedTextSizes = Clockwork.CachedTextSizes or {}
+Clockwork.Gradients = Clockwork.Gradients or {}
+Clockwork.RecognisedNames = Clockwork.RecognisedNames or {}
+Clockwork.Cinematics = Clockwork.Cinematics or {}
+Clockwork.OrderCooldown = Clockwork.OrderCooldown or { stored = {} }
+Clockwork.GradientTexture = nil
+Clockwork.ScreenBlur = false
+Clockwork.BlackFadeIn = 0
+Clockwork.BlackFadeOut = 0
+Clockwork.CinematicBarsAlpha = 0
+Clockwork.CinematicBarsDrawn = false
 Clockwork.CinematicBarsTarget = 0
-Clockwork.CinematicInfoAlpha  = 0
-Clockwork.CinematicInfoDrawn  = false
-Clockwork.CinematicInfoSlide  = 0
-Clockwork.CinematicScreenAlpha       = 0
-Clockwork.CinematicScreenBarLength   = 0
-Clockwork.CinematicScreenDone        = false
-Clockwork.CinematicScreenGoBack      = false
-Clockwork.CinematicScreenTarget      = 0
-Clockwork.IntroBarsMultiplier        = 0
-Clockwork.NoticePanel                = nil
-Clockwork.PlayerInfoBox              = nil
-Clockwork.PlayerInfoText             = nil
-Clockwork.TargetIDData               = nil
-Clockwork.RecogniseMenu              = nil
-Clockwork.QuickMenu                  = nil
-Clockwork.TitledMenu                 = nil
-Clockwork.InfoMenuPanel              = nil
-Clockwork.CustomCrosshair            = nil
-Clockwork.MarkupToolTip              = nil
-Clockwork.PreviousMainFont           = nil
-Clockwork.NextGetESPInfo             = 0
-Clockwork.LastDateTimeInfo           = ""
-Clockwork.CurrentFactionSelected     = nil
-Clockwork.OrderCooldown              = { stored = {} }
-Clockwork.Client                     = LocalPlayer()
+Clockwork.CinematicInfoAlpha = 0
+Clockwork.CinematicInfoDrawn = false
+Clockwork.CinematicInfoSlide = 0
+Clockwork.CinematicScreenAlpha = 0
+Clockwork.CinematicScreenBarLength = 0
+Clockwork.CinematicScreenDone = false
+Clockwork.CinematicScreenGoBack = false
+Clockwork.CinematicScreenTarget = 0
+Clockwork.IntroBarsMultiplier = 0
+Clockwork.NoticePanel = nil
+Clockwork.PlayerInfoBox = nil
+Clockwork.PlayerInfoText = nil
+Clockwork.TargetIDData = nil
+Clockwork.RecogniseMenu = nil
+Clockwork.QuickMenu = nil
+Clockwork.TitledMenu = nil
+Clockwork.InfoMenuPanel = nil
+Clockwork.CustomCrosshair = nil
+Clockwork.MarkupToolTip = nil
+Clockwork.PreviousMainFont = nil
+Clockwork.NextGetESPInfo = 0
+Clockwork.LastDateTimeInfo = ""
+Clockwork.CurrentFactionSelected = nil
+Clockwork.Client = LocalPlayer()
 
 -- [ADAPTER] Clockwork's per-player init flag; true once the local character is known.
 function Player:HasInitialized()
@@ -623,8 +627,7 @@ function Clockwork.kernel:FormatCash(amount, singular, lowerName)
 	return output;
 end;
 
-
--- [PORTED] kernel MarkupTextWithColor
+-- [PORTED]
 	function Clockwork.kernel:MarkupTextWithColor(text, color, scale)
 		local fontName = Clockwork.fonts:GetMultiplied("cwTooltip", scale or 1);
 		local finalText = text;
@@ -637,22 +640,26 @@ end;
 		
 		return finalText;
 	end;
--- [PORTED] kernel NewMetaTable
+
+-- [PORTED]
 function Clockwork.kernel:NewMetaTable(baseTable)
 	local object = {};
 		setmetatable(object, baseTable);
 		baseTable.__index = baseTable;
 	return object;
 end;
--- [PORTED] kernel OnNextFrame
+
+-- [PORTED]
 function Clockwork.kernel:OnNextFrame(name, Callback)
 	self:CreateTimer(name, FrameTime(), 1, Callback);
 end;
--- [PORTED] kernel GetFontSize3D
+
+-- [PORTED]
 	function Clockwork.kernel:GetFontSize3D()
 		return self:FontScreenScale(32);
 	end;
--- [PORTED] kernel AddCinematicText
+
+-- [PORTED]
 	function Clockwork.kernel:AddCinematicText(text, color, barLength, hangTime, font, bThisOnly)
 		local colorWhite = Clockwork.option:GetColor("white");
 		local cinematicTable = {
@@ -671,12 +678,44 @@ end;
 		end;
 	end;
 
--- Fonts library -----------------------------------------------------------
--- [PORTED] storage from framework/libraries/client/cl_fonts.lua; definitions
--- from cl_theme.lua verbatim (FontScreenScale == ScreenScale per Clockwork's
--- own kernel body). Clockwork created fonts in its CreateFonts hook at
--- runtime; here they are created at schema init from the same data
--- (documented divergence: no rescale on resolution change).
+-- [PORTED]
+function Clockwork.kernel:AddFile(fileName)
+	if (_file.Exists(fileName, "GAME")) then
+		resource.AddFile(fileName);
+	else
+		-- print(Format("[Clockwork] File does not exist: %s.", fileName));
+	end;
+end;
+
+-- [PORTED]
+function Clockwork.kernel:GetShortCRC(value)
+	return mathCeil(util.CRC(value) / 100000);
+end;
+
+-- [PORTED]
+function Clockwork.kernel:ModifyPhysDesc(description)
+	if (stringLen(description) <= 128) then
+		if (!stringFind(stringSub(description, -2), "%p")) then
+			return description..".";
+		else
+			return description;
+		end;
+	else
+		return stringSub(description, 1, 125).."...";
+	end;
+end;
+
+-- [PORTED]
+function Clockwork.kernel:NewLibrary(libName)
+	if (!Clockwork.Libraries[libName]) then
+		Clockwork.Libraries[libName] = self:NewMetaTable(LIBRARY);
+	end;
+	
+	return Clockwork.Libraries[libName];
+end;
+
+
+-- Fonts -------------------------------------------------------------------
 Clockwork.fonts = { stored = {}, sizes = {} }
 Clockwork.fonts.stored["cwMainText"] = { font = "Arial", size = ScreenScale(7), weight = 700, extended = false, shadow = false, additive = false, symbols = false };
 Clockwork.fonts.stored["cwESPText"] = { font = "Arial", size = ScreenScale(5.5), weight = 700, extended = false, shadow = false, additive = false, symbols = false };
@@ -715,9 +754,17 @@ function Clockwork.fonts:GetSize(name, size)
 	return fontKey;
 end;
 
--- Option library ----------------------------------------------------------
--- [PORTED] lookups from framework/libraries/client/cl_option.lua, seeded with
--- the defaults framework/cl_theme.lua applies at runtime (values verbatim).
+-- [PORTED] fonts GetMultiplied
+function Clockwork.fonts:GetMultiplied(name, multiplier)
+	local fontTable = self:FindByName(name);
+	if (fontTable == nil) then return name; end;
+	
+	return self:GetSize(name, fontTable.size * multiplier);
+end;
+
+-- Option ------------------------------------------------------------------
+-- [PORTED] lookups from framework/libraries (cl_option.lua), seeded with the
+-- defaults framework/cl_theme.lua applies at runtime (values verbatim).
 Clockwork.option = { colors = {}, keys = {}, sounds = {}, fonts = {}, translate = {}, data = {} }
 
 -- [PORTED] option GetKey
@@ -765,19 +812,27 @@ function Clockwork.option:PlaySound(name)
 	end;
 end;
 
+-- [PORTED] option GetSound
+function Clockwork.option:GetSound(name)
+	return self.sounds[name];
+end;
+
 -- [PORTED] option SetColor
 	function Clockwork.option:SetColor(name, color)
 		self.colors[name] = color;
 	end;
+
 -- [PORTED] option SetKey
 function Clockwork.option:SetKey(key, value)
 	self.keys[key] = value;
 end;
+
 -- [PORTED] option SetSound
 function Clockwork.option:SetSound(name, sound)
 	self.sounds[name] = sound;
 end;
--- option font mappings (cl_theme.lua, verbatim)
+
+-- seed: cl_theme.lua values verbatim
 Clockwork.option.fonts["schema_description"] = "cwMainText";
 Clockwork.option.fonts["scoreboard_desc"] = "cwScoreboardDesc";
 Clockwork.option.fonts["scoreboard_name"] = "cwScoreboardName";
@@ -802,8 +857,6 @@ Clockwork.option.fonts["hints_text"] = "cwIntroTextTiny";
 Clockwork.option.fonts["main_text"] = "cwMainText";
 Clockwork.option.fonts["bar_text"] = "cwMainText";
 Clockwork.option.fonts["esp_text"] = "cwESPText";
-
--- option colors (cl_theme.lua defaults, verbatim)
 Clockwork.option:SetColor("columnsheet_shadow_normal", Color(0, 0, 0, 255));
 Clockwork.option:SetColor("columnsheet_text_normal", Color(255, 255, 255, 255));
 Clockwork.option:SetColor("columnsheet_shadow_active", Color(255, 255, 255, 255));
@@ -819,8 +872,6 @@ Clockwork.option:SetColor("background", Color(0, 0, 0, 125));
 Clockwork.option:SetColor("foreground", Color(50, 50, 50, 125));
 Clockwork.option:SetColor("target_id", Color(50, 75, 100, 255));
 Clockwork.option:SetColor("white", Color(255, 255, 255, 255));
-
--- option keys (cl_theme.lua defaults, verbatim)
 Clockwork.option:SetKey("icon_data_classes", {path = "", size = nil});
 Clockwork.option:SetKey("icon_data_settings", {path = "", size = nil});
 Clockwork.option:SetKey("icon_data_donations", {path = "", size = nil});
@@ -837,16 +888,14 @@ Clockwork.option:SetKey("info_text_green_icon", "icon16/tick.png");
 Clockwork.option:SetKey("info_text_orange_icon", "icon16/error.png");
 Clockwork.option:SetKey("info_text_blue_icon", "icon16/information.png");
 Clockwork.option:SetKey("gradient", "gui/gradient_up");
-
--- option sounds (cl_theme.lua defaults, verbatim)
 Clockwork.option:SetSound("click_release", "ui/buttonclickrelease.wav");
 Clockwork.option:SetSound("rollover", "ui/buttonrollover.wav");
 Clockwork.option:SetSound("click", "ui/buttonclick.wav");
 Clockwork.option:SetSound("tick", "common/talk.wav");
 
--- Theme library -----------------------------------------------------------
--- [PORTED] from framework/cl_theme.lua. No themes register on Helix, so
--- active = nil: Call returns nil and panels take their native draw path.
+-- Theme -------------------------------------------------------------------
+-- No themes register on Helix; active = nil: Call returns nil and
+-- panels take their native draw path (same as real Clockwork).
 Clockwork.theme = { stored = {}, active = nil }
 
 -- [PORTED] theme Call
@@ -861,8 +910,8 @@ function Clockwork.theme:GetMarkupObject()
 	return Clockwork.kernel:NewMetaTable(MARKUP_OBJECT);
 end;
 
--- Plugin library ----------------------------------------------------------
--- [PORTED] Call. Clockwork plugins are not ported; empty registry = no-op.
+-- Plugin ------------------------------------------------------------------
+-- Clockwork plugins are not ported; empty registry = plugin:Call no-op.
 Clockwork.plugin = { stored = {}, activePlugins = {} }
 
 -- [PORTED] plugin Call
@@ -870,11 +919,10 @@ function Clockwork.plugin:Call(name, ...)
 	return self:RunHooks(name, true, ...);
 end;
 
--- Lang library ------------------------------------------------------------
--- [PORTED] from framework/libraries/sh_lang.lua. Clockwork ships no language
--- entries for these panels' keys either, so lookups fall through exactly as
--- they do in real Clockwork.
-Clockwork.lang = { stored = {}, codes = {}, default = "English" }
+-- Lang --------------------------------------------------------------------
+-- No language data files load on Helix for these panels; lookups fall
+-- through exactly as they do in real Clockwork for missing keys.
+Clockwork.lang = { stored = {}, codes = {}, natives = {}, default = "English" }
 
 -- [PORTED] lang GetFromCode
 function Clockwork.lang:GetFromCode(code)
@@ -891,15 +939,53 @@ function Clockwork.lang:GetAll()
 	return self.stored;
 end;
 
--- global translate alias (sh_lang.lua, verbatim)
-function T(data)
+-- [PORTED] lang GetString
+function Clockwork.lang:GetString(language, identifier, ...)
+	local subs = {...};
+	local output = nil;
+	
+	if (!language) then
+		language = self.default;
+	end;
+	
+	if (self.stored[language]) then
+		output = self.stored[language][identifier];
+	end;
+	
+	if (!output) then
+		output = self.stored[self.default][identifier] or identifier;
+	end;
+	
+	if (type(subs[1]) == "function") then
+		local process = subs[1];
+		
+		output = process(output);
+		
+		table.remove(subs, 1);
+	end;
+	
+	if (type(output) == "table") then
+		for k, v in ipairs(output) do
+			if (type(v) == "string") then
+				output[k] = self:ReplaceSubs(language, v, subs);
+			end;
+		end;
+		
+		return output;
+	else
+		return self:ReplaceSubs(language, output, subs);
+	end;
+end;
+
+-- global translate aliases (sh_lang.lua, verbatim)
+	function T(data)
 		if (type(data) == "table") then
 			return L(unpack(data));
 		else
 			return L(data);
 		end;
 	end;
-else
+
 	function L(player, identifier, ...)
 		if (player != nil) then
 			if (type(player) != "string") then
@@ -912,28 +998,11 @@ else
 			return Clockwork.lang:GetString(nil, identifier, ...);
 		end;
 	end;
-	
-	function T(player, data)
-		if (type(player) == "table") then
-			return L(nil, unpack(player));
-		elseif (type(player) == "string") then
-			return L(nil, player);
-		elseif (type(data) == "table") then
-			return L(player, unpack(data));
-		else
-			return L(data);
-		end;
-	end;
-end;
 
--- Datastream library ------------------------------------------------------
--- [ADAPTER] Clockwork's datastream is its net wrapper; Helix's equivalent is
--- netstream (schema/libs/thirdparty). Receivers registered for parity; the
--- Helix server sends no Clockwork messages, so hooks stay quiet (agreed scope).
+-- Datastream --------------------------------------------------------------
+-- [ADAPTER] panels call datastream:Start(name, data) two-argument; Helix
+-- netstream takes (player, name, ...) — the adapter injects the local player.
 Clockwork.datastream = { stored = {} }
--- Panels call datastream:Start(name, data) two-argument (audit: every call
--- site). Clockwork's own Start puts the recipient first; netstream.Start
--- takes (player, name, ...) — the adapter injects the local player.
 function Clockwork.datastream:Start(name, data, ...)
 	if (netstream) then
 		return netstream.Start(LocalPlayer(), name, data, ...)
@@ -946,10 +1015,7 @@ function Clockwork.datastream:Hook(name, Callback)
 	end
 end
 
--- Registries ----------------------------------------------------------------
--- [ADAPTER] Clockwork-only data systems have no Helix providers (agreed scope):
--- registries empty, panels load/open/render empty. Helix-backed registries
--- populate at OnInitializedSchema (loader order guarantees they fill first).
+-- Registries --------------------------------------------------------------
 
 Clockwork.character = { stored = {}, panels = {}, faults = {}, creationInfo = {}, creationPanels = {}, creationProgress = {}, previousCreationPanel = nil, activePanel = nil, isMenuReset = true, panel = nil, panelList = nil }
 
@@ -1305,6 +1371,49 @@ function Clockwork.class:GetLimit(name)
 	end;
 end;
 
+-- [PORTED] class HasAnyFlags
+function Clockwork.class:HasAnyFlags(name, flags)
+	local flagString = self:Query(name, "flags")
+
+	if (flagString) then
+		for i = 1, #flags do
+			local flag = string.utf8sub(flags, i, i);
+
+			if (string.find(flagString, flag)) then
+				return true;
+			end;
+		end;
+	end;
+end;
+
+-- [PORTED] class HasFlags
+function Clockwork.class:HasFlags(name, flags)
+	local flagString = self:Query(name, "flags")
+
+	if (flagString) then
+		for i = 1, #flags do
+			local flag = string.utf8sub(flags, i, i);
+
+			if (!string.find(flagString, flag)) then
+				return false;
+			end;
+		end;
+
+		return true;
+	end;
+end;
+
+-- [PORTED] class Query
+function Clockwork.class:Query(name, key, default)
+	local class = self:FindByID(name);
+
+	if (class) then
+		return class[key] or default;
+	else
+		return default;
+	end;
+end;
+
 Clockwork.faction = { stored = {} }
 
 -- [PORTED] faction FindByID
@@ -1360,6 +1469,64 @@ function Clockwork.faction:IsGenderValid(faction, gender)
 		if (!factionTable.singleGender or gender == factionTable.singleGender) then
 			return true;
 		end;
+	end;
+end;
+
+-- [PORTED] faction GetHighestRank
+function Clockwork.faction:GetHighestRank(faction)
+	local faction = Clockwork.faction:FindByID(faction);
+	
+	if (istable(faction.ranks)) then
+		local lowestPos;
+		local highestRank;
+		local rankTable;
+		
+		for k, v in pairs(faction.ranks) do
+			if (!lowestPos) then
+				lowestPos = v.position;
+				rankTable = v;
+				highestRank = k;
+			else
+				if (v.position) then
+					if (math.min(lowestPos, v.position) == v.position) then
+						highestRank = k;
+						rankTable = v;
+						lowestPos = v.position;
+					end;
+				end;
+			end;
+		end;
+		
+		return highestRank, rankTable;
+	end;
+end;
+
+-- [PORTED] faction GetLowestRank
+function Clockwork.faction:GetLowestRank(faction)
+	local faction = Clockwork.faction:FindByID(faction);
+	
+	if (istable(faction.ranks)) then
+		local highestPos;
+		local lowestRank;
+		local rankTable;
+		
+		for k, v in pairs(faction.ranks) do
+			if (!highestPos) then
+				highestPos = v.position;
+				lowestRank = k;
+				rankTable = v;
+			else
+				if (v.position) then
+					if (math.max(highestPos, v.position) == v.position) then
+						lowestRank = k;
+						rankTable = v;
+						highestPos = v.position;
+					end;
+				end;
+			end;
+		end;
+		
+		return lowestRank, rankTable;
 	end;
 end;
 
@@ -1634,6 +1801,11 @@ end;
 		return markupObject:GetText();
 	end;
 
+-- [PORTED] item FindInstance
+function Clockwork.item:FindInstance(itemID)
+	return self.instances[tonumber(itemID)];
+end;
+
 Clockwork.inventory = { panel = nil }
 
 -- [PORTED] inventory AddInstance
@@ -1725,6 +1897,50 @@ end;
 -- [PORTED] inventory UseSpaceSystem
 function Clockwork.inventory:UseSpaceSystem()
 	return Clockwork.config:Get("enable_space_system"):Get();
+end;
+
+-- [PORTED] inventory GetItemsByID
+function Clockwork.inventory:GetItemsByID(inventory, uniqueID)
+	local itemTable = Clockwork.item:FindByID(uniqueID);
+	
+	if (itemTable) then
+		return inventory[itemTable("uniqueID")];
+	else
+		return {};
+	end;
+end;
+
+-- [PORTED] inventory HasItemByID
+function Clockwork.inventory:HasItemByID(inventory, uniqueID)
+	local itemTable = Clockwork.item:FindByID(uniqueID);
+	
+	if (itemTable) then
+		return (inventory[itemTable("uniqueID")] and table.Count(inventory[itemTable("uniqueID")]) > 0);
+	else
+		return false;
+	end;
+end;
+
+-- [PORTED] inventory HasItemCountByID
+function Clockwork.inventory:HasItemCountByID(inventory, uniqueID, amount)
+	local amountInInventory = self:GetItemCountByID(inventory, uniqueID);
+	
+	if (amountInInventory >= amount) then
+		return true;
+	else
+		return false;
+	end;
+end;
+
+-- [PORTED] inventory GetAsItemsList
+function Clockwork.inventory:GetAsItemsList(inventory)
+	local itemsList = {};
+	
+	for k, v in pairs(inventory) do
+		table.Add(itemsList, v);
+	end;
+	
+	return itemsList;
 end;
 
 Clockwork.config = {}
@@ -1891,6 +2107,109 @@ end;
 		
 		return markupObject:GetText();
 	end;
+
+-- [PORTED] crafting FormatRequirements
+function Clockwork.crafting:FormatRequirements(inventory, blueprintTable)
+	local itemRequirements = blueprintTable.itemRequirements;
+	local formattedRequirements = "";
+	
+	if (type(itemRequirements) == "table") then
+		for k, v in pairs (itemRequirements) do
+			if (type(k) == "number" and type(v) == "string") then
+				formattedRequirements = formattedRequirements .. Clockwork.crafting:CheckFormatRequirements(inventory, v, 1);
+			elseif (type(k) == "string" and type(v) == "number") then
+				formattedRequirements = formattedRequirements .. Clockwork.crafting:CheckFormatRequirements(inventory, k, v);
+			elseif (type(v) == "table") then
+				local amount, item = nil;
+				
+				if (type(v[1]) == "number") then
+					formattedRequirements = formattedRequirements .. Clockwork.crafting:CheckFormatRequirements(inventory, v[2], v[1]);
+				elseif (type(v[2]) == "number") then
+					formattedRequirements = formattedRequirements .. Clockwork.crafting:CheckFormatRequirements(inventory, v[1], v[2]);
+				end;
+			end;
+			
+			formattedRequirements = formattedRequirements .. "\n";
+		end;
+		
+		formattedRequirements = string.TrimRight(formattedRequirements, "\n");
+	elseif (type(itemRequirements) == "string") then
+		formattedRequirements = formattedRequirements .. Clockwork.crafting:CheckFormatRequirements(inventory, itemRequirements, 1);
+	end;
+	
+	return formattedRequirements;
+end;
+
+-- [PORTED] crafting CheckFormatRequirements
+function Clockwork.crafting:CheckFormatRequirements(inventory, uniqueID, amount)
+	local requirement = nil;
+	
+	if (inventory and uniqueID and amount) then
+		local itemTable = Clockwork.item:FindByID(uniqueID);
+		
+		if (itemTable) then
+			local positiveColor = Clockwork.option:GetColor("positive_hint");
+			local negativeColor = Clockwork.option:GetColor("negative_hint");
+			
+			if (amount > 1) then
+				if (Clockwork.inventory:HasItemCountByID(inventory, uniqueID, amount)) then
+					requirement = Clockwork.kernel:MarkupTextWithColor(L("AmountOfThing", amount, L(itemTable("name"))), positiveColor);
+				else
+					requirement = Clockwork.kernel:MarkupTextWithColor(L("AmountOfThing", amount, L(itemTable("name"))), negativeColor);
+				end;
+			else
+				if (Clockwork.inventory:HasItemByID(inventory, uniqueID)) then
+					requirement = Clockwork.kernel:MarkupTextWithColor(L("AmountOfThing", amount, L(itemTable("name"))), positiveColor);
+				else
+					requirement = Clockwork.kernel:MarkupTextWithColor(L("AmountOfThing", amount, L(itemTable("name"))), negativeColor);
+				end;
+			end;
+		end;
+	end;
+	
+	return requirement;
+end;
+
+-- [PORTED] crafting CheckGiveItems
+function Clockwork.crafting:CheckGiveItems(player, item, amount)
+	if (player and item and amount) then
+		if (amount > 1) then
+			local itemsToGive = {};
+			
+			for i = 1, amount do
+				itemsToGive[#itemsToGive + 1] = item;
+			end;
+			
+			player:GiveItems(itemsToGive);
+		else
+			player:GiveItem(item);
+		end;
+	end;
+end;
+
+-- [PORTED] crafting CheckTakeItems
+function Clockwork.crafting:CheckTakeItems(player, item, amount)
+	if (player and item and amount) then
+		if (amount > 1) then
+			local itemsToTake = {};
+			local itemsInInventoryWithSameID = Clockwork.inventory:GetItemsByID(player:GetInventory(), item);
+			local amountAddedInItemsToTake = 1;
+
+			for k, v in pairs(itemsInInventoryWithSameID) do
+				if (amountAddedInItemsToTake <= amount) then
+					itemsToTake[#itemsToTake + 1] = v;
+					amountAddedInItemsToTake = amountAddedInItemsToTake + 1;
+				else
+					break;
+				end;
+			end;
+
+			player:TakeItems(itemsToTake);
+		else
+			player:TakeItem(player:FindItemByID(item));
+		end;
+	end;
+end;
 
 Clockwork.directory = { stored = {}, panel = nil }
 
@@ -2345,238 +2664,109 @@ function Clockwork.player:GetUnrecognisedName(player)
 	return unrecognisedName, usedPhysDesc;
 end;
 
+-- [PORTED] player GetChatIcon
+function Clockwork.player:GetChatIcon(player)
+	local icon;
+	
+	for k, v in pairs(Clockwork.icon:GetAll()) do
+		if (v.callback(player)) then
+			if (!icon) then
+				icon = v.path;
+			end;
+			
+			if (v.isPlayer) then
+				icon = v.path;
+				break;
+			end;
+		end;
+	end;
+	
+	if (!icon) then
+		local faction = player:GetFaction();
+		
+		icon = "icon16/user.png";
+		
+		if (faction and Clockwork.faction.stored[faction]) then
+			if (Clockwork.faction.stored[faction].whitelist) then
+				icon = "icon16/add.png";
+			end;
+		end;
+	end;
+	
+	return icon;
+end;
+
+-- [PORTED] player GetSymptoms
+function Clockwork.player:GetSymptoms(player)
+	local diseases = self:GetDiseases(player);
+	local symptoms = {};
+
+	for k, v in pairs(diseases) do
+		if (Clockwork.disease:IsValid(v)) then
+			local diseaseSymptoms = Clockwork.disease:GetSymptoms(v);
+
+			for k2, v2 in pairs(diseaseSymptoms) do
+				symptoms[k2] = v2;
+			end;
+		end;
+	end;
+
+	return symptoms;
+end;
+
+Clockwork.disease = { stored = {} }
+
+-- [PORTED] disease GetSymptoms
+function Clockwork.disease:GetSymptoms(diseaseID)
+	if (diseaseID) then
+		if (self:IsValid(diseaseID)) then
+			local symptoms = {};
+
+			for k, v in pairs(self.stored.diseases[diseaseID]) do
+				symptoms[v] = self.stored.symptoms[v];
+			end;
+
+			return symptoms;
+		else
+			ErrorNoHalt("Attempting to get symptoms of nonexistant disease '"..diseaseID.."'.");
+		end;
+	else
+		ErrorNoHalt("Attempting to get symptoms of nil disease.");
+	end
+end;
+
+-- [PORTED] disease IsValid
+function Clockwork.disease:IsValid(diseaseID)
+	if (self.stored.diseases[diseaseID]) then
+		return true;
+	else
+		return false;
+	end;
+end;
+
+Clockwork.icon = { stored = {}, data = {} }
+
+-- [PORTED] icon GetAll
+function Clockwork.icon:GetAll()
+	return Clockwork.icon.stored;
+end;
+
+-- [PORTED] LIBRARY base mechanism (sh_kernel.lua). Real Clockwork libraries
+-- inherit this through a shared metatable base; attached directly here because
+-- Clockwork.player is the only consumer in the audited call graph.
+function Clockwork.player:AddToMetaTable(metaName, funcName, newName)
+	local metaTable = FindMetaTable(metaName)
+
+	metaTable[newName or funcName] = function(...)
+		return self[funcName](self, ...)
+	end
+end
+
 Clockwork.MenuItems = { stored = {} }
 
--- Init-time population -----------------------------------------------------
--- [ADAPTER] Helix-backed registries + font creation. Runs at
--- OnInitializedSchema: loader order guarantees ix.* registries are populated
--- first, and the panels only open after init (character menu reset path
--- checks Client:HasInitialized()).
-hook.Add("InitializedSchema", "ClockworkCompat", function()
-	for name, def in pairs(Clockwork.fonts.stored) do
-		surface.CreateFont(name, def)
-	end
-
-	-- classes (Helix source: ix.class.list)
-	for id, def in pairs(ix.class.list) do
-		local entry = Clockwork.class.stored[id] or Clockwork.class.stored[def.index or id] or def
-		entry.name = entry.name or def.name
-		entry.description = entry.description or def.description
-		entry.index = entry.index or def.index or id
-		entry.factions = entry.factions or { def.faction }
-		entry.color = entry.color or Color(255, 255, 255, 255)
-		entry.isOnCharScreen = entry.isOnCharScreen != nil and entry.isOnCharScreen or true
-		entry.limit = entry.limit or def.limit
-		entry.models = entry.models or def.models
-	end
-
-	-- factions (Helix source: ix.faction.indices)
-	for index, def in ipairs(ix.faction.indices) do
-		local entry = def
-		entry.index = entry.index or index
-		entry.models = entry.models or {}
-		entry.whitelist = entry.whitelist or false
-		Clockwork.faction.stored[index] = entry
-	end
-
-	-- characters (Helix source: ix.char.loaded — live object table)
-	Clockwork.character.stored = ix.char.loaded
-
-	-- items (Helix source: ix.item registry)
-	if (ix.item.stored) then
-		Clockwork.item.stored = ix.item.stored
-	end
-
-	-- attributes (Helix source: ix.attributes.list)
-	if (ix.attributes and ix.attributes.list) then
-		Clockwork.attributes.stored = ix.attributes.list
-		Clockwork.attribute.stored = ix.attributes.list
-	end
-end)
-
--- Internal library helpers referenced by ported bodies -------------------
--- [PORTED] lang GetString
-function Clockwork.lang:GetString(language, identifier, ...)
-	local subs = {...};
-	local output = nil;
-	
-	if (!language) then
-		language = self.default;
-	end;
-	
-	if (self.stored[language]) then
-		output = self.stored[language][identifier];
-	end;
-	
-	if (!output) then
-		output = self.stored[self.default][identifier] or identifier;
-	end;
-	
-	if (type(subs[1]) == "function") then
-		local process = subs[1];
-		
-		output = process(output);
-		
-		table.remove(subs, 1);
-	end;
-	
-	if (type(output) == "table") then
-		for k, v in ipairs(output) do
-			if (type(v) == "string") then
-				output[k] = self:ReplaceSubs(language, v, subs);
-			end;
-		end;
-		
-		return output;
-	else
-		return self:ReplaceSubs(language, output, subs);
-	end;
-end;
--- [PORTED] inventory GetItemsByID
-function Clockwork.inventory:GetItemsByID(inventory, uniqueID)
-	local itemTable = Clockwork.item:FindByID(uniqueID);
-	
-	if (itemTable) then
-		return inventory[itemTable("uniqueID")];
-	else
-		return {};
-	end;
-end;
--- [PORTED] inventory GetAsItemsList
-function Clockwork.inventory:GetAsItemsList(inventory)
-	local itemsList = {};
-	
-	for k, v in pairs(inventory) do
-		table.Add(itemsList, v);
-	end;
-	
-	return itemsList;
-end;
--- [PORTED] item FindInstance
-function Clockwork.item:FindInstance(itemID)
-	return self.instances[tonumber(itemID)];
-end;
--- [PORTED] crafting FormatRequirements
-function Clockwork.crafting:FormatRequirements(inventory, blueprintTable)
-	local itemRequirements = blueprintTable.itemRequirements;
-	local formattedRequirements = "";
-	
-	if (type(itemRequirements) == "table") then
-		for k, v in pairs (itemRequirements) do
-			if (type(k) == "number" and type(v) == "string") then
-				formattedRequirements = formattedRequirements .. Clockwork.crafting:CheckFormatRequirements(inventory, v, 1);
-			elseif (type(k) == "string" and type(v) == "number") then
-				formattedRequirements = formattedRequirements .. Clockwork.crafting:CheckFormatRequirements(inventory, k, v);
-			elseif (type(v) == "table") then
-				local amount, item = nil;
-				
-				if (type(v[1]) == "number") then
-					formattedRequirements = formattedRequirements .. Clockwork.crafting:CheckFormatRequirements(inventory, v[2], v[1]);
-				elseif (type(v[2]) == "number") then
-					formattedRequirements = formattedRequirements .. Clockwork.crafting:CheckFormatRequirements(inventory, v[1], v[2]);
-				end;
-			end;
-			
-			formattedRequirements = formattedRequirements .. "\n";
-		end;
-		
-		formattedRequirements = string.TrimRight(formattedRequirements, "\n");
-	elseif (type(itemRequirements) == "string") then
-		formattedRequirements = formattedRequirements .. Clockwork.crafting:CheckFormatRequirements(inventory, itemRequirements, 1);
-	end;
-	
-	return formattedRequirements;
-end;
--- [PORTED] player GetSharedVar
-function Clockwork.player:GetSharedVar(player, key, sharedTable)
-	if (IsValid(player)) then
-		if (!sharedTable) then
-			local sharedVars = Clockwork.kernel:GetSharedVars():Player();
-			
-			if (!sharedVars) then
-				return;
-			elseif (not sharedVars[key]) then
-				return;
-			end;
-			
-			local sharedVarData = sharedVars[key];
-			
-			if (sharedVarData.bPlayerOnly) then
-				if (!sharedVarData.value) then
-					return Clockwork.kernel:GetDefaultNetworkedValue(sharedVarData.class);
-				else
-					return sharedVarData.value;
-				end;
-			else
-				local class = Clockwork.kernel:ConvertNetworkedClass(sharedVarData.class);
-				
-				if (class) then
-					return player["GetNetworked"..class](player, key);
-				end;
-			end;
-		else
-			sharedTable = Clockwork.SharedTables[sharedTable];
-		
-			if (sharedTable) then
-				return sharedTable[key];
-			end;
-		end;
-	end;
-end;
-
--- Final internal helpers + documented adapters -----------------------------------
--- [PORTED] crafting CheckFormatRequirements
-function Clockwork.crafting:CheckFormatRequirements(inventory, uniqueID, amount)
-	local requirement = nil;
-	
-	if (inventory and uniqueID and amount) then
-		local itemTable = Clockwork.item:FindByID(uniqueID);
-		
-		if (itemTable) then
-			local positiveColor = Clockwork.option:GetColor("positive_hint");
-			local negativeColor = Clockwork.option:GetColor("negative_hint");
-			
-			if (amount > 1) then
-				if (Clockwork.inventory:HasItemCountByID(inventory, uniqueID, amount)) then
-					requirement = Clockwork.kernel:MarkupTextWithColor(L("AmountOfThing", amount, L(itemTable("name"))), positiveColor);
-				else
-					requirement = Clockwork.kernel:MarkupTextWithColor(L("AmountOfThing", amount, L(itemTable("name"))), negativeColor);
-				end;
-			else
-				if (Clockwork.inventory:HasItemByID(inventory, uniqueID)) then
-					requirement = Clockwork.kernel:MarkupTextWithColor(L("AmountOfThing", amount, L(itemTable("name"))), positiveColor);
-				else
-					requirement = Clockwork.kernel:MarkupTextWithColor(L("AmountOfThing", amount, L(itemTable("name"))), negativeColor);
-				end;
-			end;
-		end;
-	end;
-	
-	return requirement;
-end;
--- [PORTED] fonts GetMultiplied
-function Clockwork.fonts:GetMultiplied(name, multiplier)
-	local fontTable = self:FindByName(name);
-	if (fontTable == nil) then return name; end;
-	
-	return self:GetSize(name, fontTable.size * multiplier);
-end;
--- [PORTED] kernel ConvertNetworkedClass
-function Clockwork.kernel:ConvertNetworkedClass(class)
-	return NETWORKED_CLASS_TABLE[class];
-end;
--- [PORTED] kernel GetDefaultNetworkedValue
-function Clockwork.kernel:GetDefaultNetworkedValue(class)
-	return NETWORKED_VALUE_TABLE[class];
-end;
--- [PORTED] kernel GetSharedVars
-function Clockwork.kernel:GetSharedVars()
-	return Clockwork.SharedVars, Clockwork.SharedTables;
-end;
--- [ADAPTER] playerMeta:GetSharedVar — Clockwork server-netted per-player data;
--- the panels' only shared-var read is "Cash", which on Helix lives on the
--- character object (auto-generated getter, sh_character.lua). Other keys fall
--- back to default, matching Clockwork's nil-for-unset behaviour.
+-- Player-meta adapters (Clockwork meta extensions outside the ported tree) --
+-- [ADAPTER] GetSharedVar — panels read only "Cash"; Helix source is the
+-- character object. Other keys return default, like Clockwork for unset keys.
 function playerMeta:GetSharedVar(key, default)
 	if (key == "Cash" and self:GetCharacter()) then
 		return self:GetCharacter():GetMoney()
@@ -2585,14 +2775,13 @@ function playerMeta:GetSharedVar(key, default)
 	return default
 end
 
--- [ADAPTER] Clockwork admin-flag gating (its meta extensions live outside the
--- ported tree). The client cannot resolve Clockwork admin flags, so panels
--- take their visible path, matching how Clockwork renders for flagged users.
+-- [ADAPTER] Clockwork admin flags are server-side data the client cannot
+-- resolve; panels take their visible path.
 function playerMeta:HasAnyFlags(flags)
 	return true
 end
 
--- [ADAPTER] Clockwork UI sound helper (meta extension outside the ported tree).
+-- [ADAPTER] Clockwork UI sound helper.
 function playerMeta:PlaySound(name)
 	local sound = Clockwork.option:GetSound(name)
 
@@ -2601,28 +2790,34 @@ function playerMeta:PlaySound(name)
 	end
 end
 
--- Last leaves --------------------------------------------------------------------
--- [PORTED] inventory HasItemByID
-function Clockwork.inventory:HasItemByID(inventory, uniqueID)
-	local itemTable = Clockwork.item:FindByID(uniqueID);
-	
-	if (itemTable) then
-		return (inventory[itemTable("uniqueID")] and table.Count(inventory[itemTable("uniqueID")]) > 0);
-	else
-		return false;
-	end;
-end;
--- [PORTED] inventory HasItemCountByID
-function Clockwork.inventory:HasItemCountByID(inventory, uniqueID, amount)
-	local amountInInventory = self:GetItemCountByID(inventory, uniqueID);
-	
-	if (amountInInventory >= amount) then
-		return true;
-	else
-		return false;
-	end;
-end;
--- [PORTED] option GetSound
-function Clockwork.option:GetSound(name)
-	return self.sounds[name];
-end;
+-- Init-time population ------------------------------------------------------
+-- [ADAPTER] Helix-backed registries + font creation at InitializedSchema
+-- (loader order guarantees ix.* registries are populated first).
+hook.Add("InitializedSchema", "ClockworkCompat", function()
+	for name, def in pairs(Clockwork.fonts.stored) do
+		surface.CreateFont(name, def)
+	end
+
+	for id, def in pairs(ix.class.list) do
+		def.index = def.index or id
+		def.factions = def.factions or { def.faction }
+		def.color = def.color or Color(255, 255, 255, 255)
+		def.isOnCharScreen = def.isOnCharScreen != nil and def.isOnCharScreen or true
+		def.models = def.models or {}
+		Clockwork.class.stored[id] = def
+	end
+
+	for index, def in ipairs(ix.faction.indices) do
+		def.index = def.index or index
+		def.models = def.models or {}
+		def.whitelist = def.whitelist or false
+		Clockwork.faction.stored[index] = def
+	end
+
+	Clockwork.character.stored = ix.char.loaded
+	if (ix.item.stored) then Clockwork.item.stored = ix.item.stored end
+	if (ix.attributes and ix.attributes.list) then
+		Clockwork.attributes.stored = ix.attributes.list
+		Clockwork.attribute.stored = ix.attributes.list
+	end
+end)
