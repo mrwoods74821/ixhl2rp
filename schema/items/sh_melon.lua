@@ -45,21 +45,18 @@ function ITEM:GetModel()
 end
 
 function ITEM:GetDescription()
-	local remaining = self:GetPortions()
-	local perHunger = string.format("%.4g", self.hunger / self.portions)
-	local perThirst = string.format("%.4g", self.thirst / self.portions)
+	local fraction = self:GetPortions() / self.portions
 
-	return self.description .. " Restores +" .. perHunger .. " hunger, +" .. perThirst
-		.. " thirst per portion. " .. remaining .. "/" .. self.portions .. " portions left."
-end
-
-if (CLIENT) then
-	function ITEM:PaintOver(item, w, h)
-		draw.SimpleText(
-			item:GetPortions() .. "/" .. item.portions, "ixSmallFont",
-			w - 3, h - 3, color_white, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM,
-			1, color_black
-		)
+	if (fraction >= 1) then
+		return self.description
+	elseif (fraction >= 0.75) then
+		return self.description .. " There's still plenty left."
+	elseif (fraction >= 0.5) then
+		return self.description .. " There's still a fair amount left."
+	elseif (fraction >= 0.25) then
+		return self.description .. " There's still some left."
+	else
+		return self.description .. " There's only a little left."
 	end
 end
 

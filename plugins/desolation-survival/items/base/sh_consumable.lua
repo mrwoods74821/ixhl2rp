@@ -75,70 +75,28 @@ function ITEM:GetModel()
 	return self.model
 end
 
--- descriptive suffix so the tooltip shows what the item restores and how
--- much is left. per-portion values are shown when the item has portions.
+-- description with a qualitative estimate of how much is left. no exact
+-- portion counts and no stat numbers -- the player judges by eye.
 function ITEM:GetDescription()
-	local portions = self.portions or 1
-	local remaining = self:GetPortions()
-	local parts = {}
-
-	local function Add(value, label)
-		if (value and value != 0) then
-			local per = value / portions
-			-- trim trailing zeros for clean display (e.g. 12.5, 40)
-			local text = string.format("%.4g", per)
-			parts[#parts + 1] = "+" .. text .. " " .. label .. " per portion"
-		end
-	end
-
-	if (portions > 1) then
-		Add(self.hunger, "hunger")
-		Add(self.thirst, "thirst")
-		Add(self.fatigue, "fatigue")
-		Add(self.health, "health")
-	else
-		if (self.hunger and self.hunger != 0) then
-			parts[#parts + 1] = "+" .. self.hunger .. " hunger"
-		end
-
-		if (self.thirst and self.thirst != 0) then
-			parts[#parts + 1] = "+" .. self.thirst .. " thirst"
-		end
-
-		if (self.fatigue and self.fatigue != 0) then
-			parts[#parts + 1] = "+" .. self.fatigue .. " fatigue"
-		end
-
-		if (self.health and self.health != 0) then
-			parts[#parts + 1] = "+" .. self.health .. " health"
-		end
-	end
-
 	local base = self.description or "A consumable item."
+	local portions = self.portions or 1
 
-	if (#parts > 0) then
-		base = base .. " Restores " .. table.concat(parts, ", ") .. "."
+	if (portions <= 1) then
+		return base
 	end
 
-	if (portions > 1) then
-		base = base .. " " .. remaining .. "/" .. portions .. " portions left."
-	end
+	local fraction = self:GetPortions() / portions
 
-	return base
-end
-
-if (CLIENT) then
-	-- remaining-portion count in the icon corner (same pattern as ammo)
-	function ITEM:PaintOver(item, w, h)
-		local portions = item.portions or 1
-
-		if (portions > 1) then
-			draw.SimpleText(
-				item:GetPortions() .. "/" .. portions, "ixSmallFont",
-				w - 3, h - 3, color_white, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM,
-				1, color_black
-			)
-		end
+	if (fraction >= 1) then
+		return base
+	elseif (fraction >= 0.75) then
+		return base .. " There's still plenty left."
+	elseif (fraction >= 0.5) then
+		return base .. " There's still a fair amount left."
+	elseif (fraction >= 0.25) then
+		return base .. " There's still some left."
+	else
+		return base .. " There's only a little left."
 	end
 end
 
