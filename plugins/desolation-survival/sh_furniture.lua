@@ -56,7 +56,19 @@ if (SERVER) then
 
 	-- place the character on a bed/sofa and start its lying animation.
 	function ix.furniture.Enter(client, entity)
-		if (!CanRest(client) or !IsValid(entity)) then
+		if (!IsValid(client) or !IsValid(entity)) then
+			return false
+		end
+
+		-- pressing use on the furniture you're already resting on exits it
+		-- (same animated get-up as spacebar)
+		if (client.ixFurnitureEntity == entity) then
+			ix.furniture.Exit(client)
+
+			return true
+		end
+
+		if (!CanRest(client)) then
 			return false
 		end
 
