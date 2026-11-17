@@ -532,12 +532,13 @@ function PANEL:PlayMusic()
 	local play = url and sound.PlayURL or sound.PlayFile
 	path = url and url or path
 
-	play(path, "noplay", function(channel, error, message)
+	play(path, "noplay noblock", function(channel, error, message)
 		if (!IsValid(self) or !IsValid(channel)) then
 			return
 		end
 
 		channel:SetVolume(self.volume or 0)
+		channel:EnableLooping(true)
 		channel:Play()
 
 		self.channel = channel
