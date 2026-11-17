@@ -1,7 +1,7 @@
 "ixhl2rp"
 {
-	"base"		"base"
-	"title"		"Desolation: Half-Life 2 Roleplay"
+	"base"		"helix"
+	"title"		"Half-Life 2 Roleplay"
 	"maps"		""
 	"menusystem"	"1"
 

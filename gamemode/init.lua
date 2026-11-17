@@ -1,6 +1,3 @@
---[[---------------------------------------------------------------------------
-	Desolation: Half-Life 2 Roleplay
-	Server initialization
------------------------------------------------------------------------------]]
 
-include("shared.lua")
+AddCSLuaFile("cl_init.lua")
+DeriveGamemode("helix")
