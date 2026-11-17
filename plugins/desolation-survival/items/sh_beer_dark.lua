@@ -1,0 +1,15 @@
+ITEM.name = "Dark Beer"
+ITEM.model = Model("models/props_junk/garbage_glassbottle003a.mdl")
+ITEM.description = "A dark glass bottle of strong beer."
+ITEM.category = "Consumables"
+ITEM.base = "base_consumable"
+ITEM.junk = "junk_dark_bottle"
+ITEM.portions = 2
+ITEM.price = 16
+
+ITEM.hunger = 3
+ITEM.thirst = 25
+ITEM.fatigue = -12
+ITEM.health = 0
+ITEM.stamina = 0
+ITEM.consumeSound = "npc/barnacle/barnacle_gulp2.wav"
