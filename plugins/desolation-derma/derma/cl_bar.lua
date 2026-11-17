@@ -26,6 +26,16 @@ local ICONS = {
 	armor = Material("desolation/hud/armor.png", "smooth")
 }
 
+-- survival need alerts: small icons that pop in with a brief side-to-side
+-- wiggle each time the need crosses a warning threshold (downward). they
+-- carry no progress bar; the icon itself is the warning.
+local ALERT_ICON_SIZE = 40
+local ALERT_WIGGLE_TIME = 0.7 -- seconds the appear-wiggle lasts
+local ALERT_WIGGLE_ANGLE = 16 -- peak rotation in degrees
+local ALERT_WIGGLE_CYCLES = 3 -- side-to-side swings during the wiggle
+local ALERT_DISPLAY_TIME = 5 -- seconds the icon stays visible after a wiggle
+local ALERT_GAP = 6 -- spacing between stacked alert icons
+
 local PANEL = {}
 
 AccessorFunc(PANEL, "padding", "Padding", FORCE_NUMBER)
@@ -40,6 +50,9 @@ function PANEL:Init()
 	self.bars = {}
 	self.padding = 8
 	self.damageFraction = 0
+
+	-- survival need alerts (threshold-triggered icons, no progress bar)
+	self.alerts = {}
 
 	-- full-screen overlay layer, created first so it draws behind the icons:
 	-- permanent vignette that crossfades out as the damage overlay fades in
@@ -73,6 +86,15 @@ function PANEL:Init()
 	-- add bars that were registered before manager creation
 	for _, v in ipairs(ix.bar.list) do
 		v.panel = self:AddBar(v.index, v.color, v.priority)
+	end
+
+	-- add survival alerts registered before manager creation (or before a
+	-- resolution-change recreation). the global registry persists; panels
+	-- are rebuilt fresh on each manager instance.
+	if (ix.survival and ix.survival.alerts) then
+		for identifier, def in pairs(ix.survival.alerts) do
+			self:AddAlert(identifier, def.material, def.thresholds, def.GetValue, def.order)
+		end
 	end
 end
 
@@ -145,6 +167,153 @@ function PANEL:Sort()
 	table.sort(self.bars, function(a, b)
 		return a:GetPriority() < b:GetPriority()
 	end)
+end
+
+-- register a survival need alert. getValue returns the need fraction
+-- (0-1) or false when unavailable. thresholds are descending fractions
+-- at which the icon pops in (e.g. {0.6, 0.3, 0.1}). each downward crossing
+-- re-triggers the appear-wiggle; the icon stays visible once shown until
+-- the need recovers above its highest threshold.
+function PANEL:AddAlert(identifier, material, thresholds, getValue, order)
+	self.alerts[identifier] = {
+		material = material,
+		thresholds = thresholds,
+		GetValue = getValue,
+		order = order or 0,
+		lastFraction = nil,
+		stage = 0, -- how many thresholds have been crossed (0 = hidden)
+		wiggleStart = 0,
+		hideAfter = 0, -- CurTime deadline after which the icon hides again
+		panel = nil
+	}
+end
+
+function PANEL:RemoveAlert(identifier)
+	local alert = self.alerts[identifier]
+
+	if (alert and IsValid(alert.panel)) then
+		alert.panel:Remove()
+	end
+
+	self.alerts[identifier] = nil
+end
+
+-- dev: force all alert icons visible and replay their appear-wiggle.
+-- toggling off returns them to normal threshold-driven behavior.
+function PANEL:ForceAlerts(bEnable)
+	self.bForceAlerts = bEnable
+
+	if (bEnable) then
+		local curTime = CurTime()
+
+		for _, alert in pairs(self.alerts) do
+			alert.stage = 0
+			alert.wiggleStart = curTime
+		end
+	end
+end
+
+-- process alert thresholds and drive the appear-wiggle. called each think.
+function PANEL:UpdateAlerts(bShouldHide)
+	local size = ALERT_ICON_SIZE
+	local margin = math.Round(ScreenScale(8))
+	-- alerts stack below the regular icon column
+	local y = margin + self.stackHeight + (self.stackHeight > 0 and ALERT_GAP or 0)
+	local curTime = CurTime()
+
+	-- stable order so stacking doesn't jump around (explicit display order)
+	local identifiers = {}
+
+	for identifier in pairs(self.alerts) do
+		identifiers[#identifiers + 1] = identifier
+	end
+
+	table.sort(identifiers, function(a, b)
+		return (self.alerts[a].order or 0) < (self.alerts[b].order or 0)
+	end)
+
+	for _, identifier in ipairs(identifiers) do
+		local alert = self.alerts[identifier]
+		local fraction = alert.GetValue()
+
+		-- dev force-show overrides availability/hide so all icons can be
+		-- previewed regardless of the actual need values
+		local bForce = self.bForceAlerts
+
+		if ((fraction == false or bShouldHide) and !bForce) then
+			if (IsValid(alert.panel)) then
+				alert.panel:SetVisible(false)
+			end
+
+			alert.lastFraction = nil
+			alert.stage = 0
+
+			continue
+		end
+
+		-- count how many thresholds the current fraction has dropped to/below
+		local stage = 0
+
+		if (bForce) then
+			-- force: treat as fully depleted so every icon shows
+			stage = #alert.thresholds
+		else
+			for _, threshold in ipairs(alert.thresholds) do
+				if (fraction <= threshold) then
+					stage = stage + 1
+				end
+			end
+		end
+
+		-- a new downward crossing triggers the wiggle and a fresh display window
+		if (stage > alert.stage) then
+			alert.wiggleStart = curTime
+			alert.hideAfter = curTime + ALERT_WIGGLE_TIME + ALERT_DISPLAY_TIME
+		end
+
+		alert.stage = stage
+		alert.lastFraction = fraction
+
+		-- visible only during the wiggle + display window after a crossing;
+		-- force-show (dev preview) keeps them up indefinitely
+		local bShow = stage > 0 and (bForce or curTime < alert.hideAfter)
+
+		if (!IsValid(alert.panel)) then
+			alert.panel = self:Add("DPanel")
+			alert.panel:SetSize(size, size)
+			alert.panel:SetPaintBackground(false)
+			alert.panel.Paint = function(this, w, h)
+				local a = self.alerts[identifier]
+
+				if (!a or !a.material) then
+					return
+				end
+
+				-- appear-wiggle: damped side-to-side rotation that settles
+				local angle = 0
+				local elapsed = CurTime() - a.wiggleStart
+
+				if (elapsed >= 0 and elapsed < ALERT_WIGGLE_TIME) then
+					local progress = elapsed / ALERT_WIGGLE_TIME
+					local decay = 1 - progress
+					angle = math.sin(progress * math.pi * 2 * ALERT_WIGGLE_CYCLES)
+						* ALERT_WIGGLE_ANGLE * decay
+				end
+
+				surface.SetDrawColor(255, 255, 255, 255)
+				surface.SetMaterial(a.material)
+				-- rotated rect takes the center point and an angle in degrees
+				surface.DrawTexturedRectRotated(w / 2, h / 2, w, h, angle)
+			end
+		end
+
+		alert.panel:SetVisible(bShow)
+
+		if (bShow) then
+			alert.panel:SetPos(margin, y)
+			y = y + size + ALERT_GAP
+		end
+	end
 end
 
 -- stack visible icons vertically down from the top-left corner
@@ -229,6 +398,7 @@ function PANEL:Think()
 	end
 
 	self:Organize()
+	self:UpdateAlerts(bShouldHide)
 
 	-- ease the overlay in/out so damage and healing fade smoothly
 	self.damageFraction = math.Approach(self.damageFraction, targetDamage, FrameTime() * 0.5)
