@@ -237,7 +237,23 @@ function PANEL:SelectDefaultFaction()
 		self.payload:Set("faction", chosen.index)
 
 		local models = chosen:GetModels(LocalPlayer())
-		self.payload:Set("model", math.random(1, #models))
+
+		-- default to a male model; fall back to any model if none are male
+		local maleIndices = {}
+
+		for k, v in pairs(models) do
+			local path = isstring(v) and v or v[1]
+
+			if (path:find("/male_", 1, true)) then
+				maleIndices[#maleIndices + 1] = k
+			end
+		end
+
+		if (#maleIndices > 0) then
+			self.payload:Set("model", maleIndices[math.random(1, #maleIndices)])
+		else
+			self.payload:Set("model", math.random(1, #models))
+		end
 	end
 end
 

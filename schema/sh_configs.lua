@@ -4,6 +4,14 @@ ix.currency.singular = "token"
 ix.currency.plural = "tokens"
 
 ix.config.SetDefault("scoreboardRecognition", true)
+ix.config.SetDefault("communityURL", "https://discord.gg/WnjnvJXe3x")
+ix.config.SetDefault("font", "Mailart Rubberstamp")
+ix.config.SetDefault("genericFont", "Times New Roman")
+ix.config.SetDefault("color", Color(255, 235, 105, 255))
+ix.config.SetDefault("intro", false)
+ix.config.SetDefault("allowGlobalOOC", false)
+ix.config.SetDefault("permakill", true)
+ix.config.SetDefault("thirdperson", true)
 ix.config.SetDefault("music", "desolation/music/gui/desolation-menu.mp3")
 ix.config.SetDefault("maxAttributes", 60)
 

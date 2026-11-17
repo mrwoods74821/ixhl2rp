@@ -61,7 +61,7 @@ AccessorFunc(PANEL, "maxWidth", "MaxWidth", FORCE_NUMBER)
 AccessorFunc(PANEL, "bNoMinimal", "MinimalHidden", FORCE_BOOL)
 
 function PANEL:Init()
-	self:SetFont("ixSmallFont")
+	self:SetFont("ixCWTooltipText")
 	self:SetText(L("unknown"))
 	self:SetTextColor(color_white)
 	self:SetTextInset(4, 0)
@@ -88,9 +88,10 @@ end
 -- unless you set the font/colors manually.
 -- @realm client
 function PANEL:SetImportant()
-	self:SetFont("ixSmallTitleFont")
+	-- desolation: title is amber Mailart text, no background panel
+	self:SetFont("ixCWTooltipTitle")
+	self:SetTextColor(ix.cw.information)
 	self:SetExpensiveShadow(1, color_black)
-	self:SetBackgroundColor(ix.config.Get("color"))
 end
 
 --- Sets the background color of this row. This should be used sparingly to avoid overwhelming players with a
@@ -136,9 +137,7 @@ end
 -- @number width Width of the panel
 -- @number height Height of the panel
 function PANEL:PaintBackground(width, height)
-	if (self.backgroundColor) then
-		derma.SkinFunc("DrawImportantBackground", 0, 0, width, height, self.backgroundColor)
-	end
+	-- desolation: tooltips are text-only, no row background panels
 end
 
 --- Called when the foreground of this row should be painted. If you are overriding this in a subclassed panel,

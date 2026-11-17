@@ -7,6 +7,96 @@ PLUGIN.description = "Derma UI override set for desolation."
 -- The loader auto-includes derma/ (and libs/, languages/, commands, entities/)
 -- before this manifest runs; no includes needed here.
 
+-- ---------------------------------------------------------------------------
+-- Weight-based inventory (Clockwork-style). Helix stores items in a grid; we
+-- keep that storage/networking but present a flat, weight-capped list. Each
+-- item gets a weight, the character has a max carry weight, and transfers
+-- that would exceed it are vetoed.
+-- ---------------------------------------------------------------------------
+ix.cw = ix.cw or {}
+
+-- max carry weight in kg (Clockwork's GetMaxWeight equivalent). registered
+-- via Add (not SetDefault) so it has a type and is networked/configurable;
+-- ix.config.Get ignores dummy entries that lack a type.
+ix.config.Add("cwMaxWeight", 30, "The maximum weight (kg) a character can carry.", nil, {
+	data = {min = 1, max = 200},
+	category = "desolation"
+})
+
+-- default weight per item (kg) when an item defines no ITEM.weight
+ix.cw.defaultItemWeight = 1
+
+-- weight overrides by uniqueID; items can also set ITEM.weight directly.
+ix.cw.itemWeights = ix.cw.itemWeights or {}
+
+-- resolve an item's weight: explicit field > override table > default
+function ix.cw.GetItemWeight(item)
+	if (!item) then
+		return 0
+	end
+
+	if (isnumber(item.weight)) then
+		return item.weight
+	end
+
+	local override = ix.cw.itemWeights[item.uniqueID]
+
+	if (isnumber(override)) then
+		return override
+	end
+
+	return ix.cw.defaultItemWeight
+end
+
+-- total weight of everything in an inventory (including bags)
+function ix.cw.GetInventoryWeight(inventory)
+	if (!inventory or !inventory.GetItems) then
+		return 0
+	end
+
+	local weight = 0
+
+	for _, item in pairs(inventory:GetItems()) do
+		weight = weight + ix.cw.GetItemWeight(item)
+	end
+
+	return weight
+end
+
+-- the local/owned character's max carry weight
+function ix.cw.GetMaxWeight(client)
+	return ix.config.Get("cwMaxWeight", 30)
+end
+
+if (SERVER) then
+	-- veto any transfer that would push the destination inventory over its
+	-- owner's max carry weight. fires for pickups, gives, and bag moves.
+	hook.Add("CanTransferItem", "ixCWWeightLimit", function(item, curInv, targetInv)
+		if (!targetInv or !targetInv.GetOwner) then
+			return
+		end
+
+		local owner = targetInv:GetOwner()
+
+		if (!IsValid(owner) or !owner:GetCharacter()) then
+			return
+		end
+
+		-- moving within the same inventory doesn't change total weight
+		if (curInv and curInv:GetID() == targetInv:GetID()) then
+			return
+		end
+
+		local maxWeight = ix.cw.GetMaxWeight(owner)
+		local current = ix.cw.GetInventoryWeight(targetInv)
+		local adding = ix.cw.GetItemWeight(item)
+
+		if (current + adding > maxWeight) then
+			return false
+		end
+	end)
+end
+
 -- The preferred-role creation stage sends a "class" payload key. Helix's
 -- class var has no OnValidate, so the server would strip it; give it one
 -- (shared: the server validates payloads, the client mirrors the check).

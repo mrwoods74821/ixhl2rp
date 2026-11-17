@@ -1,120 +1,80 @@
+-- credits page for the directory. desolation's own credits lead the page;
+-- the helix framework credits follow below in compact form: the three core
+-- developers side by side, then the framework acknowledgements.
 
-local CREDITS = {
-	{"Alex Grist", "76561197979205163", {"creditLeadDeveloper", "creditManager"}},
-	{"Igor Radovanovic", "76561197990111113", {"creditLeadDeveloper", "creditUIDesigner"}},
-	{"Jaydawg", "76561197970371430", {"creditTester"}}
+-- desolation credits (fill in roles/names as needed)
+local DESOLATION_CREDITS = {
+	{"Mr Woods", {"Developer"}},
+	{"Riggs", {"Server Provider"}},
+	{"CloudSixteen", {"Inspiration"}}
 }
 
-local SPECIALS = {
-	{
-		{"Luna", "76561197988658543"},
-		{"Rain GBizzle", "76561198036111376"}
-	},
-	{
-		{"Black Tea", "76561197999893894"}
-	}
+local DESOLATION_MISC = {}
+
+-- helix framework developers, shown horizontally
+local HELIX_DEVS = {
+	{"Alex Grist", {"creditLeadDeveloper", "creditManager"}},
+	{"Igor Radovanovic", {"creditLeadDeveloper", "creditUIDesigner"}},
+	{"Jaydawg", {"creditTester"}}
 }
 
 local MISC = {
-	{"nebulous", "Staff members finding bugs and providing input"},
-	{"Contributors", "Ongoing support from various developers via GitHub"},
-	{"NutScript", "Providing the base framework to build upon"}
+	"nebulous",
+	"Contributors",
+	"NutScript"
 }
 
-local url = "https://gethelix.co/"
-local padding = 32
+local function padding()
+	return ix.cw.S(8)
+end
 
--- logo
+local function gap()
+	return ix.cw.S(4)
+end
+
+-- compact fonts sized for the tab panel. created lazily: derma files
+-- include alphabetically, so cl_credits loads before cl_cwcontrols defines
+-- ix.cw.S — calling it at include time would error.
+local function createFonts()
+	surface.CreateFont("ixCWDirectoryTitle", {
+		font = ix.cw.font, size = ix.cw.S(30), weight = 600, antialias = true, extended = true
+	})
+end
+
+hook.Add("ScreenResolutionChanged", "ixCWDirectoryFonts", createFonts)
+
+-- name row: name left of the divider, roles right
 local PANEL = {}
 
 function PANEL:Init()
-	self:SetTall(ScrH() * 0.60)
+	self:DockMargin(0, gap(), 0, 0)
 	self:Dock(TOP)
-end
 
-function PANEL:Paint(width, height)
-	derma.SkinFunc("DrawHelixCurved", width * 0.5, height * 0.5, width * 0.25)
-
-	-- title
-	surface.SetFont("ixIntroSubtitleFont")
-	local text = L("helix"):lower()
-	local textWidth, textHeight = surface.GetTextSize(text)
-
-	surface.SetTextColor(color_white)
-	surface.SetTextPos(width * 0.5 - textWidth * 0.5, height * 0.5 - textHeight * 0.5)
-	surface.DrawText(text)
-
-	-- version
-	surface.SetFont("ixMenuMiniFont")
-	surface.SetTextColor(200, 200, 200, 255)
-	surface.SetTextPos(width * 0.5 + textWidth * 0.5, height * 0.5 - textHeight * 0.5)
-	surface.DrawText(GAMEMODE.Version)
-end
-
-vgui.Register("ixCreditsLogo", PANEL, "Panel")
-
--- nametag
-PANEL = {}
-
-function PANEL:Init()
 	self.name = self:Add("DLabel")
-	self.name:SetFont("ixMenuButtonFontThick")
+	self.name:SetFont("ixCWMenuTiny")
+	self.name:SetTextColor(color_white)
+	self.name:SetExpensiveShadow(1, ix.cw.shadow)
 
-	self.avatar = self:Add("AvatarImage")
+	self.tags = self:Add("DLabel")
+	self.tags:SetFont("ixCWMenuTiny")
+	self.tags:SetTextColor(ix.cw.targetID)
+	self.tags:SetExpensiveShadow(1, ix.cw.shadow)
+
+	self:SizeToContents()
 end
 
 function PANEL:SetName(name)
 	self.name:SetText(name)
 end
 
-function PANEL:SetAvatar(steamid)
-	self.avatar:SetSteamID(steamid, 64)
-end
-
-function PANEL:PerformLayout(width, height)
-	self.name:SetPos(width - self.name:GetWide(), 0)
-	self.avatar:MoveLeftOf(self.name, padding * 0.5)
-end
-
-function PANEL:SizeToContents()
-	self.name:SizeToContents()
-
-	local tall = self.name:GetTall()
-	self.avatar:SetSize(tall, tall)
-	self:SetSize(self.name:GetWide() + self.avatar:GetWide() + padding * 0.5, self.name:GetTall())
-end
-
-vgui.Register("ixCreditsNametag", PANEL, "Panel")
-
--- name row
-PANEL = {}
-
-function PANEL:Init()
-	self:DockMargin(0, padding, 0, 0)
-	self:Dock(TOP)
-
-	self.nametag = self:Add("ixCreditsNametag")
-
-	self.tags = self:Add("DLabel")
-	self.tags:SetFont("ixMenuButtonFont")
-
-	self:SizeToContents()
-end
-
-function PANEL:SetName(name)
-	self.nametag:SetName(name)
-end
-
-function PANEL:SetAvatar(steamid)
-	self.nametag:SetAvatar(steamid)
-end
-
 function PANEL:SetTags(tags)
+	local translated = {}
+
 	for i = 1, #tags do
-		tags[i] = L(tags[i])
+		translated[i] = L(tags[i])
 	end
 
-	self.tags:SetText(table.concat(tags, "\n"))
+	self.tags:SetText(table.concat(translated, ", "))
 end
 
 function PANEL:Paint(width, height)
@@ -123,165 +83,128 @@ function PANEL:Paint(width, height)
 end
 
 function PANEL:PerformLayout(width, height)
-	self.nametag:SetPos(width * 0.5 - self.nametag:GetWide() - padding, 0)
-	self.tags:SetPos(width * 0.5 + padding, 0)
+	self.name:SetPos(width * 0.5 - self.name:GetWide() - padding(), 0)
+	self.tags:SetPos(width * 0.5 + padding(), 0)
 end
 
 function PANEL:SizeToContents()
-	self.nametag:SizeToContents()
+	self.name:SizeToContents()
 	self.tags:SizeToContents()
 
-	self:SetTall(math.max(self.nametag:GetTall(), self.tags:GetTall()))
+	self:SetTall(math.max(self.name:GetTall(), self.tags:GetTall()))
 end
 
 vgui.Register("ixCreditsRow", PANEL, "Panel")
 
+-- horizontal developer row: name over roles, columns side by side
 PANEL = {}
 
 function PANEL:Init()
-	self.left = {}
-	self.right = {}
+	self.entries = {}
+	self:Dock(TOP)
+	self:DockMargin(0, gap(), 0, 0)
 end
 
-function PANEL:AddLeft(name, steamid)
-	local nametag = self:Add("ixCreditsNametag")
-	nametag:SetName(name)
-	nametag:SetAvatar(steamid)
-	nametag:SizeToContents()
+function PANEL:AddDeveloper(name, tags)
+	local nameLabel = self:Add("DLabel")
+	nameLabel:SetFont("ixCWMenuTiny")
+	nameLabel:SetText(name)
+	nameLabel:SetTextColor(color_white)
+	nameLabel:SetExpensiveShadow(1, ix.cw.shadow)
+	nameLabel:SetContentAlignment(5)
+	nameLabel:Dock(TOP)
+	nameLabel:DockMargin(0, gap(), 0, 0)
+	nameLabel:SizeToContents()
 
-	self.left[#self.left + 1] = nametag
-end
-
-function PANEL:AddRight(name, steamid)
-	local nametag = self:Add("ixCreditsNametag")
-	nametag:SetName(name)
-	nametag:SetAvatar(steamid)
-	nametag:SizeToContents()
-
-	self.right[#self.right + 1] = nametag
-end
-
-function PANEL:PerformLayout(width, height)
-	local y = 0
-
-	for _, v in ipairs(self.left) do
-		v:SetPos(width * 0.25 - v:GetWide() * 0.5, y)
-		y = y + v:GetTall() + padding
-	end
-
-	y = 0
-
-	for _, v in ipairs(self.right) do
-		v:SetPos(width * 0.75 - v:GetWide() * 0.5, y)
-		y = y + v:GetTall() + padding
-	end
-
-	if (IsValid(self.center)) then
-		self.center:SetPos(width * 0.5 - self.center:GetWide() * 0.5, y)
-	end
+	self.entries[#self.entries + 1] = nameLabel
 end
 
 function PANEL:SizeToContents()
-	local heightLeft, heightRight, centerHeight = 0, 0, 0
+	local tall = 0
 
-	if (#self.left > #self.right) then
-		local center = self.left[#self.left]
-		centerHeight = center:GetTall()
-
-		self.center = center
-		self.left[#self.left] = nil
-	elseif (#self.right > #self.left) then
-		local center = self.right[#self.right]
-		centerHeight = center:GetTall()
-
-		self.center = center
-		self.right[#self.right] = nil
+	for _, label in ipairs(self.entries) do
+		local _, top, _, bottom = label:GetDockMargin()
+		tall = tall + label:GetTall() + top + bottom
 	end
 
-	for _, v in ipairs(self.left) do
-		heightLeft = heightLeft + v:GetTall() + padding
-	end
-
-	for _, v in ipairs(self.right) do
-		heightRight = heightRight + v:GetTall() + padding
-	end
-
-	self:SetTall(math.max(heightLeft, heightRight) + centerHeight)
+	self:SetTall(tall)
 end
 
-vgui.Register("ixCreditsSpecials", PANEL, "Panel")
+vgui.Register("ixCreditsDevRow", PANEL, "Panel")
+
+-- section header (both page titles use the same size and amber color)
+local function addSection(parent, text)
+	local header = parent:Add("DLabel")
+	header:SetFont("ixCWDirectoryTitle")
+	header:SetText(text:utf8upper())
+	header:SetTextColor(ix.cw.information)
+	header:SetExpensiveShadow(1, ix.cw.shadow)
+	header:SetContentAlignment(5)
+	header:DockMargin(0, padding(), 0, gap())
+	header:Dock(TOP)
+	header:SizeToContents()
+
+	return header
+end
+
+-- misc entry: centered name only
+local function addMisc(parent, title)
+	local label = parent:Add("DLabel")
+	label:SetFont("ixCWMenuTiny")
+	label:SetText(title)
+	label:SetTextColor(color_white)
+	label:SetExpensiveShadow(1, ix.cw.shadow)
+	label:SetContentAlignment(5)
+	label:SizeToContents()
+	label:DockMargin(0, gap(), 0, 0)
+	label:Dock(TOP)
+end
 
 PANEL = {}
 
 function PANEL:Init()
-	self:Add("ixCreditsLogo")
+	createFonts()
 
-	local link = self:Add("DLabel", self)
-	link:SetFont("ixMenuMiniFont")
-	link:SetTextColor(Color(200, 200, 200, 255))
-	link:SetText(url)
-	link:SetContentAlignment(5)
-	link:Dock(TOP)
-	link:SizeToContents()
-	link:SetMouseInputEnabled(true)
-	link:SetCursor("hand")
-	link.OnMousePressed = function()
-		gui.OpenURL(url)
-	end
+	-- desolation header
+	local title = self:Add("DLabel")
+	title:SetFont("ixCWDirectoryTitle")
+	title:SetText(("Desolation."):utf8upper())
+	title:SetTextColor(ix.cw.information)
+	title:SetExpensiveShadow(1, ix.cw.shadow)
+	title:SetContentAlignment(5)
+	title:DockMargin(0, padding(), 0, 0)
+	title:Dock(TOP)
+	title:SizeToContents()
 
-	for _, v in ipairs(CREDITS) do
+	for _, v in ipairs(DESOLATION_CREDITS) do
 		local row = self:Add("ixCreditsRow")
 		row:SetName(v[1])
-		row:SetAvatar(v[2])
-		row:SetTags(v[3])
+		row:SetTags(v[2])
 		row:SizeToContents()
 	end
 
-	local specials = self:Add("ixLabel")
-	specials:SetFont("ixMenuButtonFont")
-	specials:SetText(L("creditSpecial"):utf8upper())
-	specials:SetTextColor(ix.config.Get("color"))
-	specials:SetDropShadow(1)
-	specials:SetKerning(16)
-	specials:SetContentAlignment(5)
-	specials:DockMargin(0, padding * 2, 0, padding)
-	specials:Dock(TOP)
-	specials:SizeToContents()
-
-	local specialList = self:Add("ixCreditsSpecials")
-	specialList:DockMargin(0, padding, 0, 0)
-	specialList:Dock(TOP)
-
-	for _, v in ipairs(SPECIALS[1]) do
-		specialList:AddLeft(v[1], v[2])
+	for _, v in ipairs(DESOLATION_MISC) do
+		addMisc(self, v)
 	end
 
-	for _, v in ipairs(SPECIALS[2]) do
-		specialList:AddRight(v[1], v[2])
+	-- push the helix credits down below the desolation section
+	local spacer = self:Add("Panel")
+	spacer:SetTall(ix.cw.S(220))
+	spacer:Dock(TOP)
+
+	-- helix framework credits below
+	addSection(self, L("helix"))
+
+	local devRow = self:Add("ixCreditsDevRow")
+
+	for _, v in ipairs(HELIX_DEVS) do
+		devRow:AddDeveloper(v[1], v[2])
 	end
 
-	specialList:SizeToContents()
-
-	-- less more padding if there's a center column nametag
-	if (IsValid(specialList.center)) then
-		specialList:DockMargin(0, padding, 0, padding)
-	end
+	devRow:SizeToContents()
 
 	for _, v in ipairs(MISC) do
-		local title = self:Add("DLabel")
-		title:SetFont("ixMenuButtonFontThick")
-		title:SetText(v[1])
-		title:SetContentAlignment(5)
-		title:SizeToContents()
-		title:DockMargin(0, padding, 0, 0)
-		title:Dock(TOP)
-
-		local description = self:Add("DLabel")
-		description:SetFont("ixSmallTitleFont")
-		description:SetText(v[2])
-		description:SetContentAlignment(5)
-		description:SizeToContents()
-		description:Dock(TOP)
+		addMisc(self, v)
 	end
 
 	self:Dock(TOP)
@@ -289,7 +212,7 @@ function PANEL:Init()
 end
 
 function PANEL:SizeToContents()
-	local height = padding
+	local height = padding()
 
 	for _, v in pairs(self:GetChildren()) do
 		local _, top, _, bottom = v:GetDockMargin()

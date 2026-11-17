@@ -1,9 +1,148 @@
+-- clockwork-style TAB menu shell, rebuilt natively for helix.
+-- replicates cwMenu / cwMenuButton from clockwork's framework derma with
+-- the hl2rp theme values: left label-button column over a gradient box,
+-- selected panel slides in from offscreen right (width min(70%, 768),
+-- height 75%, top 10%). helix's CreateMenuButtons tab registry and the
+-- character-overview camera contract are preserved so every existing tab
+-- (you/inv/classes/business/help/settings/scoreboard/config) keeps working.
 
-local animationTime = 1
-local matrixZScale = Vector(1, 1, 0.0001)
+local animationTime = 0.4
 
-DEFINE_BASECLASS("ixSubpanelParent")
+-- theme constants: button column hugs the left edge with a small margin.
+-- menu item text uses menu_text_tiny (ScreenScale 10).
+local TAB_X = 16
+local TAB_Y = 112
+
+-- menu item icons (hl2rp2/menuitems/*.png, copied to desolation/menuitems)
+local tabIcons = {
+	you = "directory",
+	inv = "inventory",
+	classes = "classes",
+	crafting = "crafting",
+	business = "business",
+	help = "directory",
+	settings = "settings",
+	scoreboard = "scoreboard",
+	config = "system",
+	attributes = "attributes"
+}
+
+-- display name overrides (clockwork calls the help menu the directory)
+local tabNames = {
+	help = "Directory",
+	config = "System"
+}
+
+-- fixed middle-group order; unlisted tabs follow alphabetically.
+-- scoreboard/config are pinned to the bottom group instead (pinnedTabs).
+local tabListOrder = {"business", "crafting", "inv", "help", "settings"}
+
+-- bottom-left pinned group, in order: Scoreboard, Community, System.
+-- community is a URL button, the others are real tabs pulled out of the
+-- middle loop in BuildButtons.
+local pinnedTabs = {"scoreboard", "config"}
+
+-- tabs removed from the menu entirely (character info will be redone)
+local hiddenTabs = {
+	you = true
+}
+
+-- section icons (config's plugins sub-button)
+local sectionIcons = {
+	plugins = "plugincenter"
+}
+
+-- menu item tooltips (clockwork language fallbacks)
+local tabTips = {
+	you = "View your character's information.",
+	inv = "View the items your character is carrying.",
+	classes = "Select a class within your faction.",
+	business = "Purchase goods and shipments.",
+	help = "View help categories and commands.",
+	settings = "Adjust your client settings.",
+	scoreboard = "View the players on the server.",
+	config = "Manage the server configuration."
+}
+
+-- cwMenuButton: icon left, uppercase tiny label right, no background.
+-- the active item stays amber while its panel is open.
 local PANEL = {}
+
+function PANEL:Init()
+	self.label = self:Add("ixCWLabelButton")
+	self.label:SetFont("ixCWMenuTiny")
+	self.label:SetContentAlignment(4)
+	self.label:SetTextInset(0, 0)
+
+	self.icon = self:Add("DImage")
+	self.icon:SetVisible(false)
+	self.active = false
+end
+
+function PANEL:Setup(name, tip, iconPath, callback)
+	self.label:SetText(name)
+	self.label:SizeToContents()
+	self.label.DoClick = callback
+
+	-- restore amber on hover-exit while this item's panel is open
+	self.label.OnCursorExited = function(button)
+		button:SetTextColor(self.active and ix.cw.information or color_white)
+	end
+
+	self.label.OnMouseReleased = function(button)
+		button:SetTextColor(self.active and ix.cw.information or color_white)
+	end
+
+	if (tip and tip != "") then
+		self.label:SetTooltip(tip)
+	end
+
+	if (iconPath) then
+		local material = Material(iconPath, "smooth")
+
+		if (!material:IsError()) then
+			local size = ix.cw.S(48)
+			self.icon:SetMaterial(material)
+			self.icon:SetSize(size, size)
+			self.icon:SetVisible(true)
+		end
+	end
+
+	self:UpdatePositioning()
+end
+
+function PANEL:SetActive(bValue)
+	self.active = bValue
+	self.label:SetTextColor(bValue and ix.cw.information or color_white)
+end
+
+function PANEL:UpdatePositioning()
+	local label = self.label
+	local x = 0
+
+	if (self.icon:IsVisible()) then
+		x = self.icon:GetWide() + ix.cw.S(8)
+		self.icon:SetPos(0, label.y + label:GetTall() * 0.5 - self.icon:GetTall() * 0.5)
+	end
+
+	label:SetPos(x, 0)
+
+	local iconPad = self.icon:IsVisible()
+		and math.max(ix.cw.S(16), self.icon:GetTall() * 0.5)
+		or ix.cw.S(16)
+
+	self:SetSize(x + label:GetWide() + ix.cw.S(8), label:GetTall() + iconPad)
+end
+
+function PANEL:Paint()
+	return true
+end
+
+vgui.Register("ixCWMenuButton", PANEL, "DPanel")
+
+-- the menu shell
+DEFINE_BASECLASS("DPanel")
+PANEL = {}
 
 AccessorFunc(PANEL, "bCharacterOverview", "CharacterOverview", FORCE_BOOL)
 
@@ -14,141 +153,570 @@ function PANEL:Init()
 
 	ix.gui.menu = self
 
-	-- properties
-	self.manualChildren = {}
-	self.noAnchor = CurTime() + 0.4
-	self.anchorMode = true
+	self:SetSize(ScrW(), ScrH())
+	self:SetPos(0, 0)
+	self:SetPaintBackground(false)
+
+	self.tabs = {}
+	self.tabOrder = {}
+	self.activeTab = nil
+	self.bClosing = false
+	self.currentAlpha = 0
+	self.closeFraction = 0
+
+	-- character overview state (helix CalcView contract)
+	self.overviewFraction = 0
+	self.bOverviewOut = false
 	self.rotationOffset = Angle(0, 180, 0)
 	self.projectedTexturePosition = Vector(0, 0, 6)
 	self.projectedTextureRotation = Angle(-45, 60, 0)
 
-	self.bCharacterOverview = false
-	self.bOverviewOut = false
-	self.overviewFraction = 0
-
-	self.currentAlpha = 0
-	self.currentBlur = 0
-
-	-- setup
-	self:SetPadding(ScreenScale(16), true)
-	self:SetSize(ScrW(), ScrH())
-	self:SetPos(0, 0)
-	self:SetLeftOffset(self:GetWide() * 0.25 + self:GetPadding())
-
-	-- main button panel
-	self.buttons = self:Add("Panel")
-	self.buttons:SetSize(self:GetWide() * 0.25, self:GetTall() - self:GetPadding() * 2)
-	self.buttons:Dock(LEFT)
-	self.buttons:SetPaintedManually(true)
-
-	local close = self.buttons:Add("ixMenuButton")
-	close:SetText("return")
-	close:SizeToContents()
-	close:Dock(BOTTOM)
-	close.DoClick = function()
-		self:Remove()
-	end
-
-	local characters = self.buttons:Add("ixMenuButton")
-	characters:SetText("characters")
-	characters:SizeToContents()
-	characters:Dock(BOTTOM)
-	characters.DoClick = function()
-		self:Remove()
-		vgui.Create("ixCharMenu")
-	end
-
-	-- @todo make a better way to avoid clicks in the padding PLEASE
-	self.guard = self:Add("Panel")
-	self.guard:SetPos(0, 0)
-	self.guard:SetSize(self:GetPadding(), self:GetTall())
-
-	-- tabs
-	self.tabs = self.buttons:Add("DScrollPanel")
-	self.tabs.buttons = {}
-	self.tabs:Dock(FILL)
-	self:PopulateTabs()
-
 	self:MakePopup()
-	self:OnOpened()
-end
+	self:BuildButtons()
 
-function PANEL:OnOpened()
-	self:SetAlpha(0)
+	-- clockwork slides the button column in from offscreen left.
+	-- BuildButtons placed the buttons at the resting x, so track that as
+	-- the baseline; Think moves them by the delta from here each frame.
+	self.columnX = -ix.cw.S(400)
+	self.lastColumnX = ix.cw.S(TAB_X)
 
 	self:CreateAnimation(animationTime, {
-		target = {currentAlpha = 255},
+		target = {currentAlpha = 255, columnX = ix.cw.S(TAB_X)},
 		easing = "outQuint",
-
 		Think = function(animation, panel)
 			panel:SetAlpha(panel.currentAlpha)
 		end
 	})
 end
 
-function PANEL:GetActiveTab()
-	return (self:GetActiveSubpanel() or {}).subpanelName
+-- panel geometry: clockwork menu width/height, resting right-anchored
+function PANEL:GetMenuWidth()
+	return math.min(ScrW() * 0.7, ix.cw.S(768))
 end
 
-function PANEL:TransitionSubpanel(id)
-	local lastSubpanel = self:GetActiveSubpanel()
+function PANEL:GetMenuHeight()
+	return ScrH() * 0.75
+end
 
-	-- don't transition to the same panel
-	if (IsValid(lastSubpanel) and lastSubpanel.subpanelID == id) then
+function PANEL:GetPanelRestX(width)
+	return ScrW() - width - ScrW() * 0.04
+end
+
+function PANEL:GetPanelY()
+	return ScrH() * 0.1
+end
+
+function PANEL:BuildButtons()
+	local tabs = {}
+	hook.Run("CreateMenuButtons", tabs)
+
+	for name in pairs(hiddenTabs) do
+		tabs[name] = nil
+	end
+
+	local tabX, tabY = ix.cw.S(TAB_X), ix.cw.S(TAB_Y)
+
+	-- pinned top buttons: CLOSE MENU, then CHARACTERS (clockwork Rebuild)
+	self.closeButton = self:Add("ixCWLabelButton")
+	self.closeButton:SetFont("ixCWMenuTiny")
+	self.closeButton:SetText("Close Menu")
+	self.closeButton:SetTooltip("Close the menu.")
+	self.closeButton:SizeToContents()
+	self.closeButton:SetPos(tabX, tabY)
+	self.closeButton.DoClick = function()
+		self:Remove()
+	end
+
+	self.characterButton = self:Add("ixCWLabelButton")
+	self.characterButton:SetFont("ixCWMenuTiny")
+	self.characterButton:SetText("Characters")
+	self.characterButton:SetTooltip("Return to the character menu.")
+	self.characterButton:SizeToContents()
+	self.characterButton:SetPos(tabX, self.closeButton.y + self.closeButton:GetTall() + ix.cw.S(8))
+	self.characterButton.DoClick = function()
+		self:Remove()
+		vgui.Create("ixCharMenu")
+	end
+
+	-- alphabetized menu items below (clockwork sorts by text)
+	local y = self.characterButton.y + self.characterButton:GetTall() * 3
+	local maxWidth = self.characterButton:GetWide()
+	local defaultTab
+
+	-- middle group in fixed order, then any remaining tabs alphabetically.
+	-- pinned tabs (scoreboard/config) are pulled out and built in the
+	-- bottom group instead.
+	local pinnedLookup = {}
+
+	for _, name in ipairs(pinnedTabs) do
+		pinnedLookup[name] = true
+	end
+
+	local ordered = {}
+
+	for _, name in ipairs(tabListOrder) do
+		if (tabs[name]) then
+			ordered[#ordered + 1] = {name = name, info = tabs[name]}
+			tabs[name] = nil
+		end
+	end
+
+	for name, info in SortedPairs(tabs) do
+		if (!pinnedLookup[name]) then
+			ordered[#ordered + 1] = {name = name, info = info}
+		end
+	end
+
+	for _, item in ipairs(ordered) do
+		local name, info = item.name, item.info
+		local button = self:Add("ixCWMenuButton")
+		local icon = tabIcons[name]
+		local iconPath = icon and ("desolation/menu/" .. icon .. ".png") or nil
+
+		button:Setup(tabNames[name] or L(name), tabTips[name] or "", iconPath, function()
+			self:OpenTab(name)
+		end)
+		button:SetPos(tabX, y)
+		y = y + button:GetTall()
+
+		if (button:GetWide() > maxWidth) then
+			maxWidth = button:GetWide()
+		end
+
+		local entry = {
+			name = name,
+			info = info,
+			button = button,
+			panel = nil,
+			populated = false,
+			sections = {},
+			sectionsBuilt = false
+		}
+
+		self.tabs[name] = entry
+		self.tabOrder[#self.tabOrder + 1] = entry
+
+		if (istable(info) and info.bDefault) then
+			defaultTab = name
+		end
+	end
+
+	self.columnWidth = maxWidth
+
+	-- bottom-left pinned group: SCOREBOARD, COMMUNITY, SYSTEM (in order).
+	-- scoreboard/config are real tabs whose buttons live in self.pinnedOrder;
+	-- community stays a URL button. y positions are assigned in RestackButtons.
+	self.pinnedOrder = {}
+
+	local scoreboardInfo = tabs["scoreboard"]
+
+	if (scoreboardInfo) then
+		local button = self:Add("ixCWMenuButton")
+		button:Setup(tabNames["scoreboard"] or L("scoreboard"), tabTips["scoreboard"] or "", "desolation/menu/scoreboard.png", function()
+			self:OpenTab("scoreboard")
+		end)
+
+		local entry = {
+			name = "scoreboard",
+			info = scoreboardInfo,
+			button = button,
+			panel = nil,
+			populated = false,
+			sections = {},
+			sectionsBuilt = false
+		}
+
+		self.tabs["scoreboard"] = entry
+		self.tabOrder[#self.tabOrder + 1] = entry
+		self.pinnedOrder[#self.pinnedOrder + 1] = button
+
+		if (istable(scoreboardInfo) and scoreboardInfo.bDefault) then
+			defaultTab = "scoreboard"
+		end
+	end
+
+	self.communityButton = self:Add("ixCWMenuButton")
+	self.communityButton:Setup("COMMUNITY", "Visit our community.", "desolation/menu/community.png", function()
+		local url = ix.config.Get("communityURL", "")
+
+		if (url != "") then
+			gui.OpenURL(url)
+		end
+	end)
+	self.pinnedOrder[#self.pinnedOrder + 1] = self.communityButton
+
+	local configInfo = tabs["config"]
+
+	if (configInfo) then
+		local button = self:Add("ixCWMenuButton")
+		button:Setup(tabNames["config"] or L("config"), tabTips["config"] or "", "desolation/menu/system.png", function()
+			self:OpenTab("config")
+		end)
+
+		local entry = {
+			name = "config",
+			info = configInfo,
+			button = button,
+			panel = nil,
+			populated = false,
+			sections = {},
+			sectionsBuilt = false
+		}
+
+		self.tabs["config"] = entry
+		self.tabOrder[#self.tabOrder + 1] = entry
+		self.pinnedOrder[#self.pinnedOrder + 1] = button
+	end
+
+	self:RestackButtons()
+
+	-- restore the last opened tab, else the default, else the first
+	local restore = ix.gui.lastMenuTab
+
+	if (!restore or !self.tabs[restore]) then
+		restore = defaultTab
+	end
+
+	if (!restore and #self.tabOrder > 0) then
+		restore = self.tabOrder[1].name
+	end
+
+	if (restore) then
+		-- slide the first panel in too (bInstant would snap it into place)
+		self:OpenTab(restore)
+	end
+end
+
+-- create the tab's content panel lazily (clockwork creates all panels up
+-- front; lazy creation keeps helix's expensive tabs cheap until opened)
+function PANEL:GetTabPanel(entry)
+	if (IsValid(entry.panel)) then
+		return entry.panel
+	end
+
+	local panel = self:Add("EditablePanel")
+	panel:SetSize(self:GetMenuWidth(), self:GetMenuHeight())
+	panel:SetPos(ScrW() + ix.cw.S(400), self:GetPanelY())
+	panel:SetVisible(false)
+	panel:SetAlpha(255)
+	panel.subpanelName = entry.name
+	panel.info = entry.info
+
+	-- grunge panel background (cwScoreboard/cwSettings Paint)
+	panel.Paint = function(this, w, h)
+		ix.cw.bgTransparent:Draw(0, 0, w, h, color_white, 8)
+		return true
+	end
+
+	entry.panel = panel
+	return panel
+end
+
+function PANEL:PopulateTab(entry, panel)
+	if (entry.populated) then
 		return
 	end
 
-	local subpanel = self:GetSubpanel(id)
+	local info = entry.info
 
-	if (IsValid(subpanel)) then
-		if (!subpanel.bPopulated) then
-			-- we need to set the size of the subpanel if it's a section since it will be 0, 0
-			if (subpanel.sectionParent) then
-				subpanel:SetSize(self:GetStandardSubpanelSize())
-			end
+	if (istable(info) and info.Create) then
+		info:Create(panel)
+	elseif (isfunction(info)) then
+		info(panel)
+	end
 
-			local info = subpanel.info
-			subpanel.Paint = nil
+	hook.Run("MenuSubpanelCreated", entry.name, panel)
+	entry.populated = true
 
-			if (istable(info) and info.Create) then
-				info:Create(subpanel)
-			elseif (isfunction(info)) then
-				info(subpanel)
-			end
+	-- config-style sections: indented sub-buttons under the parent item
+	if (istable(info) and info.Sections and !entry.sectionsBuilt) then
+		self:BuildSections(entry)
+	end
+end
 
-			hook.Run("MenuSubpanelCreated", subpanel.subpanelName, subpanel)
-			subpanel.bPopulated = true
+function PANEL:BuildSections(entry)
+	entry.sectionsBuilt = true
+
+	for sectionName, sectionInfo in SortedPairs(entry.info.Sections) do
+		local qualifiedName = entry.name .. "/" .. sectionName
+		local section = {name = sectionName, info = sectionInfo, populated = false}
+
+		local icon = sectionIcons[sectionName]
+		local iconPath = icon and ("desolation/menu/" .. icon .. ".png") or nil
+
+		local button = self:Add("ixCWMenuButton")
+		button:Setup(L(sectionName), "", iconPath, function()
+			self:OpenSection(entry, section, qualifiedName)
+		end)
+
+		section.button = button
+		entry.sections[qualifiedName] = section
+	end
+
+	self:RestackButtons()
+end
+
+-- re-stack the button column from the pinned buttons down, skipping
+-- hidden section buttons so collapsing leaves no gap
+function PANEL:RestackButtons()
+	local tabY = ix.cw.S(TAB_Y)
+	-- x comes straight from columnX (the same value Think positions from),
+	-- so restacking on a tab click never shifts the column horizontally
+	local colX = self.columnX or ix.cw.S(TAB_X)
+	local sectionX = colX + ix.cw.S(24)
+	local y = tabY
+
+	self.closeButton:SetPos(colX, y)
+	y = y + self.closeButton:GetTall() + ix.cw.S(8)
+
+	self.characterButton:SetPos(colX, y)
+	y = y + self.characterButton:GetTall() * 3
+
+	for _, entry in ipairs(self.tabOrder) do
+		local bPinned = (entry.name == "scoreboard" or entry.name == "config")
+
+		-- pinned tab buttons are positioned by the pinnedOrder block below
+		if (!bPinned) then
+			entry.button:SetPos(colX, y)
+			y = y + entry.button:GetTall()
 		end
 
-		-- only play whoosh sound only when the menu was already open
-		if (IsValid(lastSubpanel)) then
+		if (entry == self.activeEntry) then
+			for _, section in pairs(entry.sections) do
+				if (IsValid(section.button)) then
+					section.button:SetVisible(true)
+
+					if (bPinned) then
+						-- config's PLUGINS sub-button grows up above SYSTEM
+						section.button:SetPos(sectionX, ScrH() - ix.cw.S(16) - entry.button:GetTall() - section.button:GetTall())
+					else
+						section.button:SetPos(sectionX, y)
+						y = y + section.button:GetTall()
+					end
+				end
+			end
+		else
+			for _, section in pairs(entry.sections) do
+				if (IsValid(section.button)) then
+					section.button:SetVisible(false)
+				end
+			end
+		end
+	end
+
+	-- keep the slide-animation baseline in sync with the rebuilt layout
+	self.lastColumnX = colX
+
+	-- bottom-left pinned group stacked upward from the screen bottom:
+	-- SCOREBOARD, COMMUNITY, SYSTEM top-to-bottom
+	if (self.pinnedOrder) then
+		local bottomY = ScrH() - ix.cw.S(16)
+
+		for i = #self.pinnedOrder, 1, -1 do
+			local button = self.pinnedOrder[i]
+
+			if (IsValid(button)) then
+				bottomY = bottomY - button:GetTall()
+				button:SetPos(colX, bottomY)
+			end
+		end
+	end
+end
+
+function PANEL:OpenSection(entry, section, qualifiedName)
+	local frame = self:GetTabPanel(entry)
+	self:PopulateTab(entry, frame)
+
+	if (!IsValid(section.panel)) then
+		-- sections render inside the same right-side frame as the parent
+		local container = frame:Add("EditablePanel")
+		container:Dock(FILL)
+		container:SetVisible(false)
+		container.subpanelName = qualifiedName
+		container.info = section.info
+		section.panel = container
+	end
+
+	local panel = section.panel
+
+	if (!section.populated) then
+		local info = section.info
+
+		if (istable(info) and info.Create) then
+			info:Create(panel)
+		elseif (isfunction(info)) then
+			info(panel)
+		end
+
+		hook.Run("MenuSubpanelCreated", qualifiedName, panel)
+		section.populated = true
+	end
+
+	-- hide the parent's direct content, show only this section
+	for _, child in ipairs(frame:GetChildren()) do
+		local bSection = false
+
+		for _, other in pairs(entry.sections) do
+			if (other.panel == child) then
+				bSection = true
+				child:SetVisible(child == panel)
+			end
+		end
+
+		if (!bSection) then
+			child:SetVisible(false)
+		end
+	end
+
+	self:ShowPanel(entry, panel, qualifiedName)
+end
+
+function PANEL:OpenTab(name, bInstant)
+	local entry = self.tabs[name]
+
+	if (!entry) then
+		return
+	end
+
+	local panel = self:GetTabPanel(entry)
+	self:PopulateTab(entry, panel)
+
+	-- restore direct content visibility when returning from a section
+	for _, child in ipairs(panel:GetChildren()) do
+		local bSection = false
+
+		for _, section in pairs(entry.sections) do
+			if (section.panel == child) then
+				bSection = true
+				child:SetVisible(false)
+			end
+		end
+
+		if (!bSection) then
+			child:SetVisible(true)
+		end
+	end
+
+	self:ShowPanel(entry, panel, name, bInstant)
+end
+
+function PANEL:ShowPanel(entry, panel, activeName, bInstant)
+	local last = self.activeEntry
+	local lastPanel = last and IsValid(last.panel) and last.panel or nil
+
+	if (activeName == self.activeTab and IsValid(panel) and panel:IsVisible()) then
+		return
+	end
+
+	-- deselect the previous tab
+	if (IsValid(lastPanel) and lastPanel != panel) then
+		local lastInfo = last.info
+
+		if (istable(lastInfo) and lastInfo.OnDeselected) then
+			lastInfo:OnDeselected(lastPanel)
+		end
+
+		-- sections render inside the parent's frame; hiding the frame for
+		-- a section switch would hide the section we're about to show
+		if (last != entry) then
+			lastPanel:SetVisible(false)
+		end
+	end
+
+	if (last and IsValid(last.button)) then
+		last.button:SetActive(false)
+
+		for _, section in pairs(last.sections) do
+			if (IsValid(section.button)) then
+				section.button:SetActive(false)
+			end
+		end
+	end
+
+	self.activeEntry = entry
+	self.activeTab = activeName
+	self.activePanel = panel
+	entry.button:SetActive(true)
+
+	for _, section in pairs(entry.sections) do
+		if (IsValid(section.button)) then
+			section.button:SetActive(section.panel == panel)
+		end
+	end
+
+	ix.gui.lastMenuTab = activeName
+
+	-- show only the active tab's section buttons; collapse the rest
+	self:RestackButtons()
+
+	local width = self:GetMenuWidth()
+
+	-- section panels are docked children of the tab frame: the frame owns
+	-- the screen position/size, the child fills it via Dock(FILL). applying
+	-- screen coordinates to the child would offset it inside the frame.
+	local bIsSection = (panel != entry.panel)
+
+	if (bIsSection) then
+		local frame = entry.panel
+		frame:SetSize(width, self:GetMenuHeight())
+		frame:SetVisible(true)
+
+		-- the section container is a plain EditablePanel child of the frame.
+		-- VGUI's IsWithinTraverse skips any panel (and all its children) whose
+		-- mouse input is disabled, so explicitly enable input on the frame and
+		-- the section, and bring the frame to front like the normal tab branch
+		-- does via MakePopup. without this the plugin manager can't be clicked
+		-- or scrolled.
+		frame:SetMouseInputEnabled(true)
+		frame:SetKeyboardInputEnabled(true)
+		frame:MoveToFront()
+		panel:SetMouseInputEnabled(true)
+		panel:SetKeyboardInputEnabled(true)
+
+		-- slide the frame in like any other panel (clockwork OpenPanel)
+		local restX = self:GetPanelRestX(width)
+
+		if (bInstant) then
+			frame:SetPos(restX, self:GetPanelY())
+		else
+			frame:SetPos(ScrW() + ix.cw.S(400), self:GetPanelY())
+			frame:MoveTo(restX, self:GetPanelY(), animationTime, 0, 4)
 			LocalPlayer():EmitSound("Helix.Whoosh")
 		end
-
-		self:SetActiveSubpanel(id)
-	end
-
-	subpanel = self:GetActiveSubpanel()
-
-	local info = subpanel.info
-	local bHideBackground = istable(info) and (info.bHideBackground != nil and info.bHideBackground or false) or false
-
-	if (bHideBackground) then
-		self:HideBackground()
 	else
-		self:ShowBackground()
+		panel:SetSize(width, self:GetMenuHeight())
+		panel:SetVisible(true)
+		panel:MakePopup()
+		panel:MoveToFront()
+
+		-- clockwork OpenPanel: slide in from offscreen right
+		local restX = self:GetPanelRestX(width)
+
+		if (bInstant) then
+			panel:SetPos(restX, self:GetPanelY())
+		else
+			panel:SetPos(ScrW() + ix.cw.S(400), self:GetPanelY())
+			panel:MoveTo(restX, self:GetPanelY(), animationTime, 0, 4)
+
+			if (IsValid(lastPanel)) then
+				LocalPlayer():EmitSound("Helix.Whoosh")
+			end
+		end
 	end
 
-	-- call hooks if we've changed subpanel
-	if (IsValid(lastSubpanel) and istable(lastSubpanel.info) and lastSubpanel.info.OnDeselected) then
-		lastSubpanel.info:OnDeselected(lastSubpanel)
+	local info = panel.info or entry.info
+
+	if (istable(info) and info.OnSelected) then
+		info:OnSelected(panel)
 	end
 
-	if (IsValid(subpanel) and istable(subpanel.info) and subpanel.info.OnSelected) then
-		subpanel.info:OnSelected(subpanel)
+	if (panel.OnSelected) then
+		panel:OnSelected()
 	end
+end
 
-	ix.gui.lastMenuTab = id
+function PANEL:GetActiveTab()
+	return self.activeTab
 end
 
 function PANEL:SetCharacterOverview(bValue, length)
@@ -222,138 +790,14 @@ function PANEL:GetOverviewInfo(origin, angles, fov)
 	return LerpVector(fraction, origin, newOrigin), LerpAngle(fraction, angles, newAngles), Lerp(fraction, fov, 90), bDrawPlayer
 end
 
+-- the clockwork shell has no blur background; these satisfy tab info calls
 function PANEL:HideBackground()
-	self:CreateAnimation(animationTime, {
-		index = 2,
-		target = {currentBlur = 0},
-		easing = "outQuint"
-	})
 end
 
 function PANEL:ShowBackground()
-	self:CreateAnimation(animationTime, {
-		index = 2,
-		target = {currentBlur = 1},
-		easing = "outQuint"
-	})
-end
-
-function PANEL:GetStandardSubpanelSize()
-	return ScrW() * 0.75 - self:GetPadding() * 3, ScrH() - self:GetPadding() * 2
-end
-
-function PANEL:SetupTab(name, info, sectionParent)
-	local bTable = istable(info)
-	local buttonColor = (bTable and info.buttonColor) or (ix.config.Get("color") or Color(140, 140, 140, 255))
-	local bDefault = (bTable and info.bDefault) or false
-	local qualifiedName = sectionParent and (sectionParent.name .. "/" .. name) or name
-
-	-- setup subpanels without populating them so we can retain the order
-	local subpanel = self:AddSubpanel(qualifiedName, true)
-	local id = subpanel.subpanelID
-	subpanel.info = info
-	subpanel.sectionParent = sectionParent and qualifiedName
-	subpanel:SetPaintedManually(true)
-	subpanel:SetTitle(nil)
-
-	if (sectionParent) then
-		-- hide section subpanels if they haven't been populated to seeing more subpanels than necessary
-		-- fly by as you navigate tabs in the menu
-		subpanel:SetSize(0, 0)
-	else
-		subpanel:SetSize(self:GetStandardSubpanelSize())
-
-		-- this is called while the subpanel has not been populated
-		subpanel.Paint = function(panel, width, height)
-			derma.SkinFunc("PaintPlaceholderPanel", panel, width, height)
-		end
-	end
-
-	local button
-
-	if (sectionParent) then
-		button = sectionParent:AddSection(L(name))
-		name = qualifiedName
-	else
-		button = self.tabs:Add("ixMenuSelectionButton")
-		button:SetText(L(name))
-		button:SizeToContents()
-		button:Dock(TOP)
-		button:SetButtonList(self.tabs.buttons)
-		button:SetBackgroundColor(buttonColor)
-	end
-
-	button.name = name
-	button.id = id
-	button.OnSelected = function()
-		self:TransitionSubpanel(id)
-	end
-
-	if (bTable and info.PopulateTabButton) then
-		info:PopulateTabButton(button)
-	end
-
-	-- don't allow sections in sections
-	if (sectionParent or !bTable or !info.Sections) then
-		return bDefault, button, subpanel
-	end
-
-	-- create button sections
-	for sectionName, sectionInfo in pairs(info.Sections) do
-		self:SetupTab(sectionName, sectionInfo, button)
-	end
-
-	return bDefault, button, subpanel
-end
-
-function PANEL:PopulateTabs()
-	local default
-	local tabs = {}
-
-	hook.Run("CreateMenuButtons", tabs)
-
-	for name, info in SortedPairs(tabs) do
-		local bDefault, button = self:SetupTab(name, info)
-
-		if (bDefault) then
-			default = button
-		end
-	end
-
-	if (ix.gui.lastMenuTab) then
-		for i = 1, #self.tabs.buttons do
-			local button = self.tabs.buttons[i]
-
-			if (button.id == ix.gui.lastMenuTab) then
-				default = button
-				break
-			end
-		end
-	end
-
-	if (!IsValid(default) and #self.tabs.buttons > 0) then
-		default = self.tabs.buttons[1]
-	end
-
-	if (IsValid(default)) then
-		default:SetSelected(true)
-		self:SetActiveSubpanel(default.id, 0)
-	end
-
-	self.buttons:MoveToFront()
-	self.guard:MoveToBefore(self.buttons)
-end
-
-function PANEL:AddManuallyPaintedChild(panel)
-	panel:SetParent(self)
-	panel:SetPaintedManually(panel)
-
-	self.manualChildren[#self.manualChildren + 1] = panel
 end
 
 function PANEL:OnKeyCodePressed(key)
-	self.noAnchor = CurTime() + 0.5
-
 	if (key == KEY_TAB) then
 		self:Remove()
 	end
@@ -373,53 +817,8 @@ function PANEL:Think()
 		self.projectedTexture:Update()
 	end
 
-	if (self.bClosing) then
-		return
-	end
-
-	local bTabDown = input.IsKeyDown(KEY_TAB)
-
-	if (bTabDown and (self.noAnchor or CurTime() + 0.4) < CurTime() and self.anchorMode) then
-		self.anchorMode = false
-		surface.PlaySound("buttons/lightswitch2.wav")
-	end
-
-	if ((!self.anchorMode and !bTabDown) or gui.IsGameUIVisible()) then
-		self:Remove()
-
-		if (ix.option.Get("escCloseMenu", false)) then
-			gui.HideGameUI()
-		end
-	end
-end
-
-function PANEL:Paint(width, height)
-	derma.SkinFunc("PaintMenuBackground", self, width, height, self.currentBlur)
-
-	local bShouldScale = self.currentAlpha != 255
-
-	if (bShouldScale) then
-		local currentScale = Lerp(self.currentAlpha / 255, 0.9, 1)
-		local matrix = Matrix()
-
-		matrix:Scale(matrixZScale * currentScale)
-		matrix:Translate(Vector(
-			ScrW() * 0.5 - (ScrW() * currentScale * 0.5),
-			ScrH() * 0.5 - (ScrH() * currentScale * 0.5),
-			1
-		))
-
-		cam.PushModelMatrix(matrix)
-	end
-
-	BaseClass.Paint(self, width, height)
-	self:PaintSubpanels(width, height)
-	self.buttons:PaintManual()
-
-	for i = 1, #self.manualChildren do
-		self.manualChildren[i]:PaintManual()
-	end
-
+	-- bag windows parent into the inventory canvas and paint manually;
+	-- forward their painting here like the framework shell does
 	if (IsValid(ix.gui.inv1) and ix.gui.inv1.childPanels) then
 		for i = 1, #ix.gui.inv1.childPanels do
 			local panel = ix.gui.inv1.childPanels[i]
@@ -430,22 +829,71 @@ function PANEL:Paint(width, height)
 		end
 	end
 
-	if (bShouldScale) then
-		cam.PopModelMatrix()
+	-- position the button column absolutely from columnX each frame. the
+	-- intro slide tweens columnX; restack only manages y. absolute positioning
+	-- means a tab click (which restacks) can never perturb the column's x.
+	local colX = self.columnX or ix.cw.S(TAB_X)
+	local sectionX = colX + ix.cw.S(24)
+
+	self.closeButton:SetPos(colX, self.closeButton.y)
+	self.characterButton:SetPos(colX, self.characterButton.y)
+
+	if (self.pinnedOrder) then
+		for _, button in ipairs(self.pinnedOrder) do
+			if (IsValid(button)) then
+				button:SetPos(colX, button.y)
+			end
+		end
+	end
+
+	for _, entry in ipairs(self.tabOrder) do
+		local bPinned = (entry.name == "scoreboard" or entry.name == "config")
+
+		-- pinned buttons get their x from the pinnedOrder loop above;
+		-- positioning them again here would use a stale middle-group y
+		if (!bPinned) then
+			entry.button:SetPos(colX, entry.button.y)
+		end
+
+		for _, section in pairs(entry.sections) do
+			if (IsValid(section.button)) then
+				section.button:SetPos(sectionX, section.button.y)
+			end
+		end
+	end
+
+	self.lastColumnX = colX
+
+	if (self.bClosing) then
+		return
+	end
+
+	if (gui.IsGameUIVisible()) then
+		self:Remove()
+
+		if (ix.option.Get("escCloseMenu", false)) then
+			gui.HideGameUI()
+		end
 	end
 end
 
-function PANEL:PerformLayout()
-	self.guard:SetSize(self.tabs:GetWide() + self:GetPadding() * 2, self:GetTall())
+function PANEL:Paint(width, height)
+	-- no background: the button column floats over the game like the
+	-- hl2rp theme's menu (its PostMainMenuPaint hook draws nothing)
+	return true
 end
 
 function PANEL:Remove()
+	if (self.bClosing) then
+		return
+	end
+
 	self.bClosing = true
 	self:SetMouseInputEnabled(false)
 	self:SetKeyboardInputEnabled(false)
 	self:SetCharacterOverview(false, animationTime * 0.5)
 
-	-- remove input from opened child panels since they grab focus
+	-- release focus from inventory bag windows
 	if (IsValid(ix.gui.inv1) and ix.gui.inv1.childPanels) then
 		for i = 1, #ix.gui.inv1.childPanels do
 			local panel = ix.gui.inv1.childPanels[i]
@@ -460,20 +908,30 @@ function PANEL:Remove()
 	CloseDermaMenus()
 	gui.EnableScreenClicker(false)
 
-	self:CreateAnimation(animationTime * 0.5, {
-		index = 2,
-		target = {currentBlur = 0},
-		easing = "outQuint"
-	})
+	-- slide the active content panel off-screen right and the button
+	-- column off-screen left (mirrors the intro slide), then remove.
+	-- use the tab frame, not activePanel: sections are docked children
+	-- whose position is owned by the frame.
+	local closeEntry = self.activeEntry
+	local closePanel = closeEntry and IsValid(closeEntry.panel) and closeEntry.panel or nil
+	local panelStartX = closePanel and closePanel.x or 0
+	local panelY = self:GetPanelY()
+	local panelOffX = ScrW() + ix.cw.S(400)
+	local columnStartX = self.columnX or ix.cw.S(TAB_X)
+	local columnOffX = -ix.cw.S(400)
 
 	self:CreateAnimation(animationTime * 0.5, {
-		target = {currentAlpha = 0},
-		easing = "outQuint",
+		target = {closeFraction = 1},
+		easing = "inQuint",
 
-		-- we don't animate the blur because blurring doesn't draw things
-		-- with amount < 1 very well, resulting in jarring transition
 		Think = function(animation, panel)
-			panel:SetAlpha(panel.currentAlpha)
+			local f = panel.closeFraction
+
+			if (IsValid(closePanel)) then
+				closePanel:SetPos(panelStartX + (panelOffX - panelStartX) * f, panelY)
+			end
+
+			panel.columnX = columnStartX + (columnOffX - columnStartX) * f
 		end,
 
 		OnComplete = function(animation, panel)
@@ -486,7 +944,7 @@ function PANEL:Remove()
 	})
 end
 
-vgui.Register("ixMenu", PANEL, "ixSubpanelParent")
+vgui.Register("ixMenu", PANEL, "DPanel")
 
 if (IsValid(ix.gui.menu)) then
 	ix.gui.menu:Remove()

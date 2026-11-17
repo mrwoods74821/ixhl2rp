@@ -48,6 +48,27 @@ surface.CreateFont("ixCWInputSmall", {
 	font = "Roboto", size = ix.cw.S(16), weight = 500, antialias = true, extended = true
 })
 
+-- button font for the settings/config/directory panels: plain Times New
+-- Roman so the interactive controls read clearly (titles stay Mailart).
+surface.CreateFont("ixCWButton", {
+	font = "Times New Roman", size = ScreenScale(14), weight = 600, antialias = true, extended = true
+})
+
+-- weight bar readout: Times New Roman, a touch smaller than the button font
+surface.CreateFont("ixCWWeight", {
+	font = "Times New Roman", size = ScreenScale(9), weight = 600, antialias = true, extended = true
+})
+
+-- tooltip title: Mailart, amber (desolation tooltips are text-only)
+surface.CreateFont("ixCWTooltipTitle", {
+	font = ix.cw.font, size = ix.cw.S(23), weight = 600, antialias = true, extended = true
+})
+
+-- tooltip description: plain readable body text, a touch larger than stock
+surface.CreateFont("ixCWTooltipText", {
+	font = "Times New Roman", size = ix.cw.S(19), weight = 500, antialias = true, extended = true
+})
+
 hook.Add("ScreenResolutionChanged", "ixCWFonts", function()
 	surface.CreateFont("ixCWMenuSmall", {
 		font = ix.cw.font, size = ScreenScale(14), weight = 600, antialias = true, extended = true
@@ -66,6 +87,18 @@ hook.Add("ScreenResolutionChanged", "ixCWFonts", function()
 	})
 	surface.CreateFont("ixCWInputSmall", {
 		font = "Roboto", size = ix.cw.S(16), weight = 500, antialias = true, extended = true
+	})
+	surface.CreateFont("ixCWButton", {
+		font = "Times New Roman", size = ScreenScale(14), weight = 600, antialias = true, extended = true
+	})
+	surface.CreateFont("ixCWWeight", {
+		font = "Times New Roman", size = ScreenScale(9), weight = 600, antialias = true, extended = true
+	})
+	surface.CreateFont("ixCWTooltipTitle", {
+		font = ix.cw.font, size = ix.cw.S(23), weight = 600, antialias = true, extended = true
+	})
+	surface.CreateFont("ixCWTooltipText", {
+		font = "Times New Roman", size = ix.cw.S(19), weight = 500, antialias = true, extended = true
 	})
 end)
 
@@ -121,6 +154,7 @@ end
 -- grunge backgrounds used across the menus
 ix.cw.bgTransparent = ix.cw.Slice("desolation/gui/transparent.png", 20)
 ix.cw.bgSmall = ix.cw.Slice("desolation/gui/small.png", 6)
+ix.cw.bgSmallDark = ix.cw.Slice("desolation/gui/small_dark.png", 6)
 ix.cw.bgLarge = ix.cw.Slice("desolation/gui/large.png", 28)
 
 -- cwLabelButton: plain text button, amber hover, grey disabled
@@ -208,6 +242,23 @@ function PANEL:AddItem(item, bottomMargin)
 
 	self:InvalidateLayout(true)
 	return item
+end
+
+-- DScrollPanel's canvas is a plain Panel with no Clear method, so the
+-- inherited DScrollPanel:Clear() (which calls canvas:Clear()) errors. remove
+-- the canvas children directly instead.
+function PANEL:Clear()
+	local canvas = self:GetCanvas()
+
+	if (IsValid(canvas)) then
+		for _, child in ipairs(canvas:GetChildren()) do
+			if (IsValid(child)) then
+				child:Remove()
+			end
+		end
+	end
+
+	self:InvalidateLayout(true)
 end
 
 function PANEL:Paint(width, height)

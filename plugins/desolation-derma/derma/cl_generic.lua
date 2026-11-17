@@ -276,7 +276,7 @@ function PANEL:Init()
 
 	self.enabledText = L("yes"):utf8upper()
 	self.disabledText = L("no"):utf8upper()
-	self.font = "ixMenuButtonFont"
+	self.font = "ixCWButton"
 	self.animationTime = 0.5
 	self.bChecked = false
 	self.labelPadding = 8
@@ -361,14 +361,14 @@ AccessorFunc(PANEL, "labelPadding", "LabelPadding", FORCE_NUMBER)
 function PANEL:Init()
 	self.labelPadding = 8
 
-	surface.SetFont("ixMenuButtonFont")
+	surface.SetFont("ixCWButton")
 	local totalWidth = surface.GetTextSize("999") -- start off with 3 digit width
 
 	self.label = self:Add("DLabel")
 	self.label:Dock(RIGHT)
 	self.label:SetWide(totalWidth + self.labelPadding)
 	self.label:SetContentAlignment(5)
-	self.label:SetFont("ixMenuButtonFont")
+	self.label:SetFont("ixCWButton")
 	self.label.Paint = function(panel, width, height)
 		surface.SetDrawColor(derma.GetColor("DarkerBackground", self))
 		surface.DrawRect(0, 0, width, height)

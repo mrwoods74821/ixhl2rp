@@ -71,6 +71,23 @@ function PANEL:Init()
 	local categories = {}
 	hook.Run("PopulateHelpMenu", categories)
 
+	-- categories restricted to admins (host/superadmin see everything)
+	local adminOnlyCategories = {
+		plugins = true,
+		flags = true
+	}
+
+	local bIsAdmin = LocalPlayer():IsAdmin()
+
+	-- VOICES only shows if the player's faction actually has voice lines.
+	-- Schema.voices.GetClass returns the voice classes whose faction condition
+	-- passes for this player (e.g. Combine/Dispatch); empty means no lines.
+	local bHasVoices = true
+
+	if (Schema and Schema.voices and Schema.voices.GetClass) then
+		bHasVoices = #Schema.voices.GetClass(LocalPlayer()) > 0
+	end
+
 	for k, v in SortedPairs(categories) do
 		if (!isstring(k)) then
 			ErrorNoHalt("expected string for help menu key\n")
@@ -80,25 +97,70 @@ function PANEL:Init()
 			continue
 		end
 
+		-- hide admin-only categories from regular players entirely
+		if (adminOnlyCategories[k:lower()] and !bIsAdmin) then
+			continue
+		end
+
+		-- hide VOICES when this faction has no voice lines
+		if (k:lower() == "voices" and !bHasVoices) then
+			continue
+		end
+
 		self:AddCategory(k)
 		self.categories[k] = v
 	end
 
 	self.categoryPanel:SizeToContents()
 
+	-- restore the last viewed category; on first ever open default to COMMANDS
 	if (ix.gui.lastHelpMenuTab) then
 		self:OnCategorySelected(ix.gui.lastHelpMenuTab)
+	elseif (self.categories["commands"]) then
+		self:OnCategorySelected("commands")
 	end
 end
 
 function PANEL:AddCategory(name)
 	local button = self.categoryPanel:Add("ixMenuButton")
+	button:SetFont("ixCWButton")
 	button:SetText(L(name))
 	button:SizeToContents()
 	-- @todo don't hardcode this but it's the only panel that needs docking at the bottom so it'll do for now
 	button:Dock(name == "credits" and BOTTOM or TOP)
 	button.DoClick = function()
 		self:OnCategorySelected(name)
+	end
+
+	-- tab-menu-style hover: text turns amber, no background fade. the stock
+	-- ixMenuButton hover darkens the text and animates a background rect in;
+	-- override those handlers to match ixCWLabelButton (plain amber text).
+	button.categoryName = name
+
+	button.OnCursorEntered = function(this)
+		if (this:GetDisabled()) then return end
+		this:SetTextColor(ix.cw.information)
+		LocalPlayer():EmitSound("Helix.Rollover")
+	end
+
+	button.OnCursorExited = function(this)
+		if (this:GetDisabled()) then return end
+		this:SetTextColor(self.activeCategoryName == this.categoryName and ix.cw.information or color_white)
+	end
+
+	button.OnMousePressed = function(this, code)
+		if (this:GetDisabled()) then return end
+		this:SetTextColor(ix.cw.information)
+		LocalPlayer():EmitSound("Helix.Press")
+
+		if (code == MOUSE_LEFT and this.DoClick) then
+			this:DoClick(this)
+		end
+	end
+
+	button.OnMouseReleased = function(this)
+		if (this:GetDisabled()) then return end
+		this:SetTextColor(self.activeCategoryName == this.categoryName and ix.cw.information or color_white)
 	end
 
 	local panel = self.canvasPanel:Add("DScrollPanel")
@@ -142,7 +204,16 @@ function PANEL:OnCategorySelected(name)
 	self.idlePanel:SetVisible(false)
 
 	self.activeCategory = panel
+	self.activeCategoryName = name
 	ix.gui.lastHelpMenuTab = name
+
+	-- keep the selected category's button amber (tab-menu active state) and
+	-- reset the others to white
+	for _, button in ipairs(self.categoryPanel:GetChildren()) do
+		if (IsValid(button) and button.categoryName) then
+			button:SetTextColor(button.categoryName == name and ix.cw.information or color_white)
+		end
+	end
 end
 
 vgui.Register("ixHelpMenu", PANEL, "EditablePanel")
@@ -187,7 +258,11 @@ hook.Add("PopulateHelpMenu", "ixHelpMenu", function(tabs)
 		info:SetExpensiveShadow(1, color_black)
 		info:Dock(TOP)
 		info:DockMargin(0, 0, 0, 8)
-		info:SizeToContents()
+		-- wrap to the panel width and grow vertically so the text is never
+		-- clipped (single-line SizeToContents cut it off on narrow panels)
+		info:SetWrap(true)
+		info:SetAutoStretchVertical(true)
+		info:SizeToContentsY()
 		info:SetTall(info:GetTall() + 16)
 
 		info.Paint = function(_, width, height)
@@ -195,10 +270,26 @@ hook.Add("PopulateHelpMenu", "ixHelpMenu", function(tabs)
 			surface.DrawRect(0, 0, width, height)
 		end
 
-		-- commands
+		-- commands: only show ones this player can actually run. check the
+		-- admin flags directly (deterministic client-side) and guard any
+		-- custom OnCheckAccess so a CAMI error can't break the whole list.
+		local client = LocalPlayer()
+
 		for uniqueID, command in SortedPairs(ix.command.list) do
-			if (command.OnCheckAccess and !command:OnCheckAccess(LocalPlayer())) then
+			if (command.superAdminOnly and !client:IsSuperAdmin()) then
 				continue
+			end
+
+			if (command.adminOnly and !client:IsAdmin()) then
+				continue
+			end
+
+			if (command.OnCheckAccess) then
+				local ok, hasAccess = pcall(command.OnCheckAccess, command, client)
+
+				if (ok and hasAccess == false) then
+					continue
+				end
 			end
 
 			local bIsAlias = false

@@ -269,6 +269,11 @@ function PANEL:Init()
 	self.subLabel:SetText("Dark Half-Life 2 Roleplay")
 	self.subLabel:SizeToContents()
 
+	-- intro fraction: drives ONLY the title card + cover art slide/fade.
+	-- starts at 0 (hidden); the container animates it to 1 after load. the
+	-- rest of the menu UI is independent and appears immediately.
+	self.introFraction = 0
+
 	-- top bar buttons (clockwork: NEW left-quarter, LEAVE center, LOAD right-quarter)
 	self.createButton = self:Add("DButton")
 	self.createButton:SetPaintBackground(false)
@@ -438,8 +443,9 @@ function PANEL:PerformLayout(width, height)
 	self:ResetTextAndPositions()
 end
 
--- fade the buttons/title card in on the same curve as the top bar so they
--- appear in sync when CANCEL undims the menu (and fade out together on Dim)
+-- buttons/top bar follow the dim curve (visible immediately on open, fade
+-- out when a creation/load panel dims the menu). the title card + cover art
+-- additionally follow introFraction so they slide/fade in after load.
 function PANEL:Think()
 	local alpha = 255 - (self.currentDimAmount or 0)
 
@@ -447,22 +453,26 @@ function PANEL:Think()
 	self.loadButton:SetAlpha(alpha)
 	self.returnButton:SetAlpha(alpha)
 
-	if (IsValid(self.logoImage)) then self.logoImage:SetAlpha(alpha) end
-	if (IsValid(self.titleLabel)) then self.titleLabel:SetAlpha(alpha) end
-	self.subLabel:SetAlpha(alpha)
+	-- title card + cover art: intro fraction gates their entrance, dim
+	-- still hides them while a subpanel is open
+	local intro = self.introFraction or 0
+	local cardAlpha = alpha * intro
 
-	-- coverart slides in from the right and fades on the same dim curve:
+	if (IsValid(self.logoImage)) then self.logoImage:SetAlpha(cardAlpha) end
+	if (IsValid(self.titleLabel)) then self.titleLabel:SetAlpha(cardAlpha) end
+	self.subLabel:SetAlpha(cardAlpha)
+
+	-- coverart slides in from the right and fades on the intro curve:
 	-- fraction 1 = centered on screen, 0 = fully offscreen right
 	if (IsValid(self.coverArt)) then
-		local fraction = alpha / 255
 		local scrW, scrH = ScrW(), ScrH()
 		local coverW = self.coverArt.coverW or self.coverArt:GetWide()
 		local coverH = self.coverArt.coverH or self.coverArt:GetTall()
 		local restX = scrW * 0.5 - coverW * 0.5
 		local y = scrH * 0.5 - coverH * 0.5
 
-		self.coverArt:SetPos(restX + (scrW - restX) * (1 - fraction), y)
-		self.coverArt:SetAlpha(alpha)
+		self.coverArt:SetPos(restX + (scrW - restX) * (1 - intro), y)
+		self.coverArt:SetAlpha(cardAlpha)
 	end
 end
 
@@ -490,14 +500,17 @@ function PANEL:Init()
 	-- main menu panel
 	self.mainPanel = self:Add("ixCharMenuMain")
 
-	-- intro: start dimmed (coverart offscreen right, title hidden), wait a
-	-- beat after loading in, then undim so the coverart slides in from the
-	-- right and the title fades in on top
-	self.mainPanel.currentDimAmount = self.mainPanel.targetDimAmount
+	-- intro: the menu UI (buttons, top bar) appears immediately. only the
+	-- title card + cover art wait a beat after loading in, then slide/fade
+	-- in via introFraction on the main panel.
+	self.mainPanel.introFraction = 0
 
 	timer.Create("ixDesolationMenuIntro", 1.5, 1, function()
 		if (IsValid(self) and IsValid(self.mainPanel)) then
-			self.mainPanel:Undim()
+			self.mainPanel:CreateAnimation(animationTime, {
+				target = {introFraction = 1},
+				easing = "outCubic"
+			})
 		end
 	end)
 

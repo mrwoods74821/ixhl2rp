@@ -74,7 +74,7 @@ function PANEL:GetValue()
 end
 
 function PANEL:PerformLayout(width, height)
-	surface.SetFont("ixMenuButtonFont")
+	surface.SetFont("ixCWButton")
 	local totalWidth = surface.GetTextSize("999")
 
 	self.panel:SetSize(totalWidth + self.padding * 2, height)
@@ -253,7 +253,7 @@ PANEL = {}
 AccessorFunc(PANEL, "bDeleteSelf", "DeleteSelf", FORCE_BOOL)
 
 function PANEL:Init()
-	surface.SetFont("ixMenuButtonFont")
+	surface.SetFont("ixCWButton")
 	local width, height = surface.GetTextSize("999999")
 
 	self.m_bIsMenuComponent = true
@@ -266,7 +266,7 @@ function PANEL:Init()
 
 	self.textEntry = self:Add("ixTextEntry")
 	self.textEntry:SetNumeric(true)
-	self.textEntry:SetFont("ixMenuButtonFont")
+	self.textEntry:SetFont("ixCWButton")
 	self.textEntry:Dock(FILL)
 	self.textEntry:RequestFocus()
 	self.textEntry.OnEnter = function()
@@ -341,7 +341,7 @@ PANEL = {}
 function PANEL:Init()
 	self.setting = self:Add("ixTextEntry")
 	self.setting:Dock(RIGHT)
-	self.setting:SetFont("ixMenuButtonFont")
+	self.setting:SetFont("ixCWButton")
 	self.setting:SetBackgroundColor(derma.GetColor("DarkerBackground", self))
 	self.setting.OnEnter = function()
 		self:OnValueChanged(self:GetValue())
@@ -393,7 +393,7 @@ function PANEL:Init()
 
 	self.setting = self:Add("DComboBox")
 	self.setting:Dock(RIGHT)
-	self.setting:SetFont("ixMenuButtonFont")
+	self.setting:SetFont("ixCWButton")
 	self.setting:SetTextColor(color_white)
 	self.setting.OnSelect = function(panel)
 		self:OnValueChanged(self:GetValue())
@@ -447,7 +447,7 @@ function PANEL:Init()
 
 	self.text = self:Add("DLabel")
 	self.text:Dock(LEFT)
-	self.text:SetFont("ixMenuButtonFont")
+	self.text:SetFont("ixCWButton")
 	self.text:SetExpensiveShadow(1, color_black)
 
 	self.backgroundIndex = 0

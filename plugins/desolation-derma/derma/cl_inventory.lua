@@ -1,28 +1,7 @@
-
-local RECEIVER_NAME = "ixInventoryItem"
-
--- The queue for the rendered icons.
-ICON_RENDER_QUEUE = ICON_RENDER_QUEUE or {}
-
--- To make making inventory variant, This must be followed up.
-local function RenderNewIcon(panel, itemTable)
-	local model = itemTable:GetModel()
-
-	-- re-render icons
-	if ((itemTable.iconCam and !ICON_RENDER_QUEUE[string.lower(model)]) or itemTable.forceRender) then
-		local iconCam = itemTable.iconCam
-		iconCam = {
-			cam_pos = iconCam.pos,
-			cam_ang = iconCam.ang,
-			cam_fov = iconCam.fov,
-		}
-		ICON_RENDER_QUEUE[string.lower(model)] = true
-
-		panel.Icon:RebuildSpawnIconEx(
-			iconCam
-		)
-	end
-end
+-- desolation weight-based inventory (Clockwork-style). replaces the helix
+-- grid UI with a flat, weight-capped list grouped by category, plus a weight
+-- bar. item storage/networking stays helix; only the presentation changes.
+-- item actions reuse helix's ixInventoryAction net message.
 
 local function InventoryAction(action, itemID, invID, data)
 	net.Start("ixInventoryAction")
@@ -33,712 +12,348 @@ local function InventoryAction(action, itemID, invID, data)
 	net.SendToServer()
 end
 
+-- right-click interaction menu, mirroring helix's item function menu
+local function OpenItemMenu(icon, item, invID)
+	item.player = LocalPlayer()
+
+	local menu = DermaMenu()
+	local override = hook.Run("CreateItemInteractionMenu", icon, menu, item)
+
+	if (override == true) then
+		if (menu.Remove) then
+			menu:Remove()
+		end
+
+		item.player = nil
+		return
+	end
+
+	for k, v in SortedPairs(item.functions) do
+		if (k == "drop" or k == "combine" or (v.OnCanRun and v.OnCanRun(item) == false)) then
+			continue
+		end
+
+		if (v.isMulti) then
+			local subMenu, subMenuOption = menu:AddSubMenu(L(v.name or k), function()
+				item.player = LocalPlayer()
+				local send = true
+
+				if (v.OnClick) then
+					send = v.OnClick(item)
+				end
+
+				if (v.sound) then
+					surface.PlaySound(v.sound)
+				end
+
+				if (send != false) then
+					InventoryAction(k, item.id, invID)
+				end
+
+				item.player = nil
+			end)
+			subMenuOption:SetImage(v.icon or "icon16/brick.png")
+
+			if (v.multiOptions) then
+				local options = isfunction(v.multiOptions) and v.multiOptions(item, LocalPlayer()) or v.multiOptions
+
+				for _, sub in pairs(options) do
+					subMenu:AddOption(L(sub.name or "subOption"), function()
+						item.player = LocalPlayer()
+						local send = true
+
+						if (sub.OnClick) then
+							send = sub.OnClick(item)
+						end
+
+						if (sub.sound) then
+							surface.PlaySound(sub.sound)
+						end
+
+						if (send != false) then
+							InventoryAction(k, item.id, invID, sub.data)
+						end
+
+						item.player = nil
+					end)
+				end
+			end
+		else
+			menu:AddOption(L(v.name or k), function()
+				item.player = LocalPlayer()
+				local send = true
+
+				if (v.OnClick) then
+					send = v.OnClick(item)
+				end
+
+				if (v.sound) then
+					surface.PlaySound(v.sound)
+				end
+
+				if (send != false) then
+					InventoryAction(k, item.id, invID)
+				end
+
+				item.player = nil
+			end):SetImage(v.icon or "icon16/brick.png")
+		end
+	end
+
+	-- drop is always the last option
+	local info = item.functions.drop
+
+	if (info and info.OnCanRun and info.OnCanRun(item) != false) then
+		menu:AddOption(L(info.name or "drop"), function()
+			item.player = LocalPlayer()
+			local send = true
+
+			if (info.OnClick) then
+				send = info.OnClick(item)
+			end
+
+			if (info.sound) then
+				surface.PlaySound(info.sound)
+			end
+
+			if (send != false) then
+				InventoryAction("drop", item.id, invID)
+			end
+
+			item.player = nil
+		end):SetImage(info.icon or "icon16/brick.png")
+	end
+
+	menu:Open()
+	item.player = nil
+end
+
+-- weight bar: bar.png stretched over a dark track, tinted green;
+-- "current/max kg" centered in Times New Roman
+local barMaterial = Material("desolation/gui/bar.png", "noclamp smooth")
+
 local PANEL = {}
 
-AccessorFunc(PANEL, "itemTable", "ItemTable")
-AccessorFunc(PANEL, "inventoryID", "InventoryID")
-
 function PANEL:Init()
-	self:Droppable(RECEIVER_NAME)
-end
+	self:SetTall(ix.cw.S(28))
 
-function PANEL:OnMousePressed(code)
-	if (code == MOUSE_LEFT and self:IsDraggable()) then
-		self:MouseCapture(true)
-		self:DragMousePress(code)
+	self.track = self:Add("DPanel")
+	self.track:SetPos(1, 1)
+	self.track.Paint = function(track, w, h)
+		local character = LocalPlayer():GetCharacter()
+		local inventory = character and character:GetInventory()
+		local weight = ix.cw.GetInventoryWeight(inventory)
+		local maxWeight = ix.cw.GetMaxWeight(LocalPlayer())
+		local fraction = maxWeight > 0 and math.Clamp(weight / maxWeight, 0, 1) or 0
 
-		self.clickX, self.clickY = input.GetCursorPos()
-	elseif (code == MOUSE_RIGHT and self.DoRightClick) then
-		self:DoRightClick()
-	end
-end
+		-- dark track
+		surface.SetDrawColor(40, 40, 40, 255)
+		surface.DrawRect(0, 0, w, h)
 
-function PANEL:OnMouseReleased(code)
-	-- move the item into the world if we're dropping on something that doesn't handle inventory item drops
-	if (!dragndrop.m_ReceiverSlot or dragndrop.m_ReceiverSlot.Name != RECEIVER_NAME) then
-		self:OnDrop(dragndrop.IsDragging())
-	end
+		-- green fill: bar.png stretched to the filled width, tinted green
+		local fillW = math.floor(w * fraction)
 
-	self:DragMouseRelease(code)
-	self:SetZPos(99)
-	self:MouseCapture(false)
-end
-
-function PANEL:DoRightClick()
-	local itemTable = self.itemTable
-	local inventory = self.inventoryID
-
-	if (itemTable and inventory) then
-		itemTable.player = LocalPlayer()
-
-		local menu = DermaMenu()
-		local override = hook.Run("CreateItemInteractionMenu", self, menu, itemTable)
-
-		if (override == true) then
-			if (menu.Remove) then
-				menu:Remove()
-			end
-
-			return
-		end
-
-		for k, v in SortedPairs(itemTable.functions) do
-			if (k == "drop" or k == "combine" or (v.OnCanRun and v.OnCanRun(itemTable) == false)) then
-				continue
-			end
-
-			-- is Multi-Option Function
-			if (v.isMulti) then
-				local subMenu, subMenuOption = menu:AddSubMenu(L(v.name or k), function()
-					itemTable.player = LocalPlayer()
-						local send = true
-
-						if (v.OnClick) then
-							send = v.OnClick(itemTable)
-						end
-
-						if (v.sound) then
-							surface.PlaySound(v.sound)
-						end
-
-						if (send != false) then
-							InventoryAction(k, itemTable.id, inventory)
-						end
-					itemTable.player = nil
-				end)
-				subMenuOption:SetImage(v.icon or "icon16/brick.png")
-
-				if (v.multiOptions) then
-					local options = isfunction(v.multiOptions) and v.multiOptions(itemTable, LocalPlayer()) or v.multiOptions
-
-					for _, sub in pairs(options) do
-						subMenu:AddOption(L(sub.name or "subOption"), function()
-							itemTable.player = LocalPlayer()
-								local send = true
-
-								if (sub.OnClick) then
-									send = sub.OnClick(itemTable)
-								end
-
-								if (sub.sound) then
-									surface.PlaySound(sub.sound)
-								end
-
-								if (send != false) then
-									InventoryAction(k, itemTable.id, inventory, sub.data)
-								end
-							itemTable.player = nil
-						end)
-					end
-				end
-			else
-				menu:AddOption(L(v.name or k), function()
-					itemTable.player = LocalPlayer()
-						local send = true
-
-						if (v.OnClick) then
-							send = v.OnClick(itemTable)
-						end
-
-						if (v.sound) then
-							surface.PlaySound(v.sound)
-						end
-
-						if (send != false) then
-							InventoryAction(k, itemTable.id, inventory)
-						end
-					itemTable.player = nil
-				end):SetImage(v.icon or "icon16/brick.png")
-			end
-		end
-
-		-- we want drop to show up as the last option
-		local info = itemTable.functions.drop
-
-		if (info and info.OnCanRun and info.OnCanRun(itemTable) != false) then
-			menu:AddOption(L(info.name or "drop"), function()
-				itemTable.player = LocalPlayer()
-					local send = true
-
-					if (info.OnClick) then
-						send = info.OnClick(itemTable)
-					end
-
-					if (info.sound) then
-						surface.PlaySound(info.sound)
-					end
-
-					if (send != false) then
-						InventoryAction("drop", itemTable.id, inventory)
-					end
-				itemTable.player = nil
-			end):SetImage(info.icon or "icon16/brick.png")
-		end
-
-		menu:Open()
-		itemTable.player = nil
-	end
-end
-
-function PANEL:OnDrop(bDragging, inventoryPanel, inventory, gridX, gridY)
-	local item = self.itemTable
-
-	if (!item or !bDragging) then
-		return
-	end
-
-	if (!IsValid(inventoryPanel)) then
-		local inventoryID = self.inventoryID
-
-		if (inventoryID) then
-			InventoryAction("drop", item.id, inventoryID, {})
-		end
-	elseif (inventoryPanel:IsAllEmpty(gridX, gridY, item.width, item.height, self)) then
-		local oldX, oldY = self.gridX, self.gridY
-
-		if (oldX != gridX or oldY != gridY or self.inventoryID != inventoryPanel.invID) then
-			self:Move(gridX, gridY, inventoryPanel)
-		end
-	elseif (inventoryPanel.combineItem) then
-		local combineItem = inventoryPanel.combineItem
-		local inventoryID = combineItem.invID
-
-		if (inventoryID) then
-			combineItem.player = LocalPlayer()
-				if (combineItem.functions.combine.sound) then
-					surface.PlaySound(combineItem.functions.combine.sound)
-				end
-
-				InventoryAction("combine", combineItem.id, inventoryID, {item.id})
-			combineItem.player = nil
-		end
-	end
-end
-
-function PANEL:Move(newX, newY, givenInventory, bNoSend)
-	local iconSize = givenInventory.iconSize
-	local oldX, oldY = self.gridX, self.gridY
-	local oldParent = self:GetParent()
-
-	if (givenInventory:OnTransfer(oldX, oldY, newX, newY, oldParent, bNoSend) == false) then
-		return
-	end
-
-	local x = (newX - 1) * iconSize + 4
-	local y = (newY - 1) * iconSize + givenInventory:GetPadding(2)
-
-	self.gridX = newX
-	self.gridY = newY
-
-	self:SetParent(givenInventory)
-	self:SetPos(x, y)
-
-	if (self.slots) then
-		for _, v in ipairs(self.slots) do
-			if (IsValid(v) and v.item == self) then
-				v.item = nil
-			end
+		if (fillW > 0) then
+			surface.SetDrawColor(90, 200, 90, 255)
+			surface.SetMaterial(barMaterial)
+			surface.DrawTexturedRect(0, 0, fillW, h)
 		end
 	end
 
-	self.slots = {}
-
-	for currentX = 1, self.gridW do
-		for currentY = 1, self.gridH do
-			local slot = givenInventory.slots[self.gridX + currentX - 1][self.gridY + currentY - 1]
-
-			slot.item = self
-			self.slots[#self.slots + 1] = slot
-		end
-	end
+	self.label = self:Add("DLabel")
+	self.label:SetFont("ixCWWeight")
+	self.label:SetTextColor(color_white)
+	self.label:SetExpensiveShadow(1, ix.cw.shadow)
+	self.label:SetContentAlignment(5)
+	self.label:Dock(FILL)
 end
 
-function PANEL:PaintOver(width, height)
-	local itemTable = self.itemTable
+function PANEL:Think()
+	local character = LocalPlayer():GetCharacter()
+	local inventory = character and character:GetInventory()
+	local weight = ix.cw.GetInventoryWeight(inventory)
+	local maxWeight = ix.cw.GetMaxWeight(LocalPlayer())
 
-	if (itemTable and itemTable.PaintOver) then
-		itemTable.PaintOver(self, itemTable, width, height)
-	end
-end
-
-function PANEL:ExtraPaint(width, height)
-end
-
-function PANEL:Paint(width, height)
-	surface.SetDrawColor(0, 0, 0, 85)
-	surface.DrawRect(2, 2, width - 4, height - 4)
-
-	self:ExtraPaint(width, height)
-end
-
-vgui.Register("ixItemIcon", PANEL, "SpawnIcon")
-
-PANEL = {}
-DEFINE_BASECLASS("DFrame")
-
-AccessorFunc(PANEL, "iconSize", "IconSize", FORCE_NUMBER)
-AccessorFunc(PANEL, "bHighlighted", "Highlighted", FORCE_BOOL)
-
-function PANEL:Init()
-	self:SetIconSize(64)
-	self:ShowCloseButton(false)
-	self:SetDraggable(true)
-	self:SetSizable(true)
-	self:SetTitle(L"inv")
-	self:Receiver(RECEIVER_NAME, self.ReceiveDrop)
-
-	self.btnMinim:SetVisible(false)
-	self.btnMinim:SetMouseInputEnabled(false)
-	self.btnMaxim:SetVisible(false)
-	self.btnMaxim:SetMouseInputEnabled(false)
-
-	self.panels = {}
-end
-
-function PANEL:GetPadding(index)
-	return select(index, self:GetDockPadding())
-end
-
-function PANEL:SetTitle(text)
-	if (text == nil) then
-		self.oldPadding = {self:GetDockPadding()}
-
-		self.lblTitle:SetText("")
-		self.lblTitle:SetVisible(false)
-
-		self:DockPadding(5, 5, 5, 5)
-	else
-		if (self.oldPadding) then
-			self:DockPadding(unpack(self.oldPadding))
-			self.oldPadding = nil
-		end
-
-		BaseClass.SetTitle(self, text)
-	end
-end
-
-function PANEL:FitParent(invWidth, invHeight)
-	local parent = self:GetParent()
-
-	if (!IsValid(parent)) then
-		return
-	end
-
-	local width, height = parent:GetSize()
-	local padding = 4
-	local iconSize
-
-	if (invWidth > invHeight) then
-		iconSize = (width - padding * 2) / invWidth
-	elseif (invHeight > invWidth) then
-		iconSize = (height - padding * 2) / invHeight
-	else
-		-- we use height because the titlebar will make it more tall than it is wide
-		iconSize = (height - padding * 2) / invHeight - 4
-	end
-
-	self:SetSize(iconSize * invWidth + padding * 2, iconSize * invHeight + padding * 2)
-	self:SetIconSize(iconSize)
-end
-
-function PANEL:OnRemove()
-	if (self.childPanels) then
-		for _, v in ipairs(self.childPanels) do
-			if (v != self) then
-				v:Remove()
-			end
-		end
-	end
-end
-
-function PANEL:ViewOnly()
-	self.viewOnly = true
-
-	for _, icon in pairs(self.panels) do
-		icon.OnMousePressed = nil
-		icon.OnMouseReleased = nil
-		icon.doRightClick = nil
-	end
-end
-
-function PANEL:SetInventory(inventory, bFitParent)
-	if (inventory.slots) then
-		local invWidth, invHeight = inventory:GetSize()
-		self.invID = inventory:GetID()
-
-		if (IsValid(ix.gui.inv1) and ix.gui.inv1.childPanels and inventory != LocalPlayer():GetCharacter():GetInventory()) then
-			self:SetIconSize(ix.gui.inv1:GetIconSize())
-			self:SetPaintedManually(true)
-			self.bNoBackgroundBlur = true
-
-			ix.gui.inv1.childPanels[#ix.gui.inv1.childPanels + 1] = self
-		elseif (bFitParent) then
-			self:FitParent(invWidth, invHeight)
-		else
-			self:SetSize(self.iconSize, self.iconSize)
-		end
-
-		self:SetGridSize(invWidth, invHeight)
-
-		for x, items in pairs(inventory.slots) do
-			for y, data in pairs(items) do
-				if (!data.id) then continue end
-
-				local item = ix.item.instances[data.id]
-
-				if (item and !IsValid(self.panels[item.id])) then
-					local icon = self:AddIcon(item:GetModel() or "models/props_junk/popcan01a.mdl",
-						x, y, item.width, item.height, item:GetSkin())
-
-					if (IsValid(icon)) then
-						icon:SetHelixTooltip(function(tooltip)
-							ix.hud.PopulateItemTooltip(tooltip, item)
-						end)
-
-						self.panels[item.id] = icon
-					end
-				end
-			end
-		end
-	end
-end
-
-function PANEL:SetGridSize(w, h)
-	local iconSize = self.iconSize
-	local newWidth = w * iconSize + 8
-	local newHeight = h * iconSize + self:GetPadding(2) + self:GetPadding(4)
-
-	self.gridW = w
-	self.gridH = h
-
-	self:SetSize(newWidth, newHeight)
-	self:SetMinWidth(newWidth)
-	self:SetMinHeight(newHeight)
-	self:BuildSlots()
+	self.label:SetText(weight .. "/" .. maxWeight .. " kg")
 end
 
 function PANEL:PerformLayout(width, height)
-	BaseClass.PerformLayout(self, width, height)
-
-	if (self.Sizing and self.gridW and self.gridH) then
-		local newWidth = (width - 8) / self.gridW
-		local newHeight = (height - self:GetPadding(2) + self:GetPadding(4)) / self.gridH
-
-		self:SetIconSize((newWidth + newHeight) / 2)
-		self:RebuildItems()
-	end
+	self.track:SetSize(width - 2, height - 2)
 end
 
-function PANEL:BuildSlots()
-	local iconSize = self.iconSize
+vgui.Register("ixCWInventoryWeight", PANEL, "DPanel")
 
-	self.slots = self.slots or {}
+-- a single item icon in the list
+local PANEL = {}
 
-	for _, v in ipairs(self.slots) do
-		for _, v2 in ipairs(v) do
-			v2:Remove()
-		end
-	end
+function PANEL:Init()
+	local size = ix.cw.S(56)
+	self:SetSize(size, size)
 
-	self.slots = {}
-
-	for x = 1, self.gridW do
-		self.slots[x] = {}
-
-		for y = 1, self.gridH do
-			local slot = self:Add("DPanel")
-			slot:SetZPos(-999)
-			slot.gridX = x
-			slot.gridY = y
-			slot:SetPos((x - 1) * iconSize + 4, (y - 1) * iconSize + self:GetPadding(2))
-			slot:SetSize(iconSize, iconSize)
-			slot.Paint = function(panel, width, height)
-				derma.SkinFunc("PaintInventorySlot", panel, width, height)
-			end
-
-			self.slots[x][y] = slot
-		end
-	end
+	self.icon = self:Add("ixCWSpawnIcon")
+	self.icon:Dock(FILL)
 end
 
-function PANEL:RebuildItems()
-	local iconSize = self.iconSize
-
-	for x = 1, self.gridW do
-		for y = 1, self.gridH do
-			local slot = self.slots[x][y]
-
-			slot:SetPos((x - 1) * iconSize + 4, (y - 1) * iconSize + self:GetPadding(2))
-			slot:SetSize(iconSize, iconSize)
-		end
-	end
-
-	for _, v in pairs(self.panels) do
-		if (IsValid(v)) then
-			v:SetPos(self.slots[v.gridX][v.gridY]:GetPos())
-			v:SetSize(v.gridW * iconSize, v.gridH * iconSize)
-		end
-	end
-end
-
-function PANEL:PaintDragPreview(width, height, mouseX, mouseY, itemPanel)
-	local iconSize = self.iconSize
-	local item = itemPanel:GetItemTable()
-
-	if (item) then
-		local inventory = ix.item.inventories[self.invID]
-		local dropX = math.ceil((mouseX - 4 - (itemPanel.gridW - 1) * 32) / iconSize)
-		local dropY = math.ceil((mouseY - self:GetPadding(2) - (itemPanel.gridH - 1) * 32) / iconSize)
-
-		local hoveredPanel = vgui.GetHoveredPanel()
-
-		if (IsValid(hoveredPanel) and hoveredPanel != itemPanel and hoveredPanel.GetItemTable) then
-			local hoveredItem = hoveredPanel:GetItemTable()
-
-			if (hoveredItem) then
-				local info = hoveredItem.functions.combine
-
-				if (info and info.OnCanRun and info.OnCanRun(hoveredItem, {item.id}) != false) then
-					surface.SetDrawColor(ColorAlpha(derma.GetColor("Info", self, Color(200, 0, 0)), 20))
-					surface.DrawRect(
-						hoveredPanel.x,
-						hoveredPanel.y,
-						hoveredPanel:GetWide(),
-						hoveredPanel:GetTall()
-					)
-
-					self.combineItem = hoveredItem
-
-					return
-				end
-			end
-		end
-
-		self.combineItem = nil
-
-		-- don't draw grid if we're dragging it out of bounds
-		if (inventory) then
-			local invWidth, invHeight = inventory:GetSize()
-
-			if (dropX < 1 or dropY < 1 or
-				dropX + itemPanel.gridW - 1 > invWidth or
-				dropY + itemPanel.gridH - 1 > invHeight) then
-				return
-			end
-		end
-
-		local bEmpty = true
-
-		for x = 0, itemPanel.gridW - 1 do
-			for y = 0, itemPanel.gridH - 1 do
-				local x2 = dropX + x
-				local y2 = dropY + y
-
-				bEmpty = self:IsEmpty(x2, y2, itemPanel)
-
-				if (!bEmpty) then
-					-- no need to iterate further since we know something is blocking the hovered grid cells, break through both loops
-					goto finish
-				end
-			end
-		end
-
-		::finish::
-		local previewColor = ColorAlpha(derma.GetColor(bEmpty and "Success" or "Error", self, Color(200, 0, 0)), 20)
-
-		surface.SetDrawColor(previewColor)
-		surface.DrawRect(
-			(dropX - 1) * iconSize + 4,
-			(dropY - 1) * iconSize + self:GetPadding(2),
-			itemPanel:GetWide(),
-			itemPanel:GetTall()
-		)
-	end
-end
-
-function PANEL:PaintOver(width, height)
-	local panel = self.previewPanel
-
-	if (IsValid(panel)) then
-		local itemPanel = (dragndrop.GetDroppable() or {})[1]
-
-		if (IsValid(itemPanel)) then
-			self:PaintDragPreview(width, height, self.previewX, self.previewY, itemPanel)
-		end
-	end
-
-	self.previewPanel = nil
-end
-
-function PANEL:IsEmpty(x, y, this)
-	return (self.slots[x] and self.slots[x][y]) and (!IsValid(self.slots[x][y].item) or self.slots[x][y].item == this)
-end
-
-function PANEL:IsAllEmpty(x, y, width, height, this)
-	for x2 = 0, width - 1 do
-		for y2 = 0, height - 1 do
-			if (!self:IsEmpty(x + x2, y + y2, this)) then
-				return false
-			end
-		end
-	end
-
+-- same dark grunge square as the business menu (small_dark slice)
+function PANEL:Paint(width, height)
+	ix.cw.bgSmallDark:Draw(0, 0, width, height, color_white)
 	return true
 end
 
-function PANEL:OnTransfer(oldX, oldY, x, y, oldInventory, noSend)
-	local inventories = ix.item.inventories
-	local inventory = inventories[oldInventory.invID]
-	local inventory2 = inventories[self.invID]
-	local item
+function PANEL:SetItem(item, invID)
+	self.item = item
+	self.invID = invID
 
-	if (inventory) then
-		item = inventory:GetItemAt(oldX, oldY)
+	self.icon:SetModel(item:GetModel() or "models/props_junk/popcan01a.mdl", item:GetSkin())
+	self.icon:SetHelixTooltip(function(tooltip)
+		ix.hud.PopulateItemTooltip(tooltip, item)
+	end)
 
-		if (!item) then
-			return false
-		end
-
-		if (hook.Run("CanTransferItem", item, inventories[oldInventory.invID], inventories[self.invID]) == false) then
-			return false, "notAllowed"
-		end
-
-		if (item.CanTransfer and
-			item:CanTransfer(inventory, inventory != inventory2 and inventory2 or nil) == false) then
-			return false
-		end
+	self.icon.DoClick = function()
+		OpenItemMenu(self.icon, item, invID)
 	end
 
-	if (!noSend) then
-		net.Start("ixInventoryMove")
-			net.WriteUInt(oldX, 6)
-			net.WriteUInt(oldY, 6)
-			net.WriteUInt(x, 6)
-			net.WriteUInt(y, 6)
-			net.WriteUInt(oldInventory.invID, 32)
-			net.WriteUInt(self != oldInventory and self.invID or oldInventory.invID, 32)
-		net.SendToServer()
-	end
-
-	if (inventory) then
-		inventory.slots[oldX][oldY] = nil
-	end
-
-	if (item and inventory2) then
-		inventory2.slots[x] = inventory2.slots[x] or {}
-		inventory2.slots[x][y] = item
+	self.icon.DoRightClick = function()
+		OpenItemMenu(self.icon, item, invID)
 	end
 end
 
-function PANEL:AddIcon(model, x, y, w, h, skin)
-	local iconSize = self.iconSize
-
-	w = w or 1
-	h = h or 1
-
-	if (self.slots[x] and self.slots[x][y]) then
-		local panel = self:Add("ixItemIcon")
-		panel:SetSize(w * iconSize, h * iconSize)
-		panel:SetZPos(999)
-		panel:InvalidateLayout(true)
-		panel:SetModel(model, skin)
-		panel:SetPos(self.slots[x][y]:GetPos())
-		panel.gridX = x
-		panel.gridY = y
-		panel.gridW = w
-		panel.gridH = h
-
-		local inventory = ix.item.inventories[self.invID]
-
-		if (!inventory) then
-			return
-		end
-
-		local itemTable = inventory:GetItemAt(panel.gridX, panel.gridY)
-
-		panel:SetInventoryID(inventory:GetID())
-		panel:SetItemTable(itemTable)
-
-		if (self.panels[itemTable:GetID()]) then
-			self.panels[itemTable:GetID()]:Remove()
-		end
-
-		if (itemTable.exRender) then
-			panel.Icon:SetVisible(false)
-			panel.ExtraPaint = function(this, panelX, panelY)
-				local exIcon = ikon:GetIcon(itemTable.uniqueID)
-				if (exIcon) then
-					surface.SetMaterial(exIcon)
-					surface.SetDrawColor(color_white)
-					surface.DrawTexturedRect(0, 0, panelX, panelY)
-				else
-					ikon:renderIcon(
-						itemTable.uniqueID,
-						itemTable.width,
-						itemTable.height,
-						itemTable:GetModel(),
-						itemTable.iconCam
-					)
-				end
-			end
-		else
-			-- yeah..
-			RenderNewIcon(panel, itemTable)
-		end
-
-		panel.slots = {}
-
-		for i = 0, w - 1 do
-			for i2 = 0, h - 1 do
-				local slot = self.slots[x + i] and self.slots[x + i][y + i2]
-
-				if (IsValid(slot)) then
-					slot.item = panel
-					panel.slots[#panel.slots + 1] = slot
-				else
-					for _, v in ipairs(panel.slots) do
-						v.item = nil
-					end
-
-					panel:Remove()
-
-					return
-				end
-			end
-		end
-
-		return panel
+-- helix's ixInventoryMove handler calls icon:Move(x, y, panel, true) on the
+-- grid icon. the weight list has no grid positions; the data move already
+-- happened server-side, so just refresh the list to reflect the new state.
+function PANEL:Move(x, y, panel, bNoSend)
+	if (IsValid(panel) and panel.Rebuild) then
+		panel:Rebuild()
 	end
 end
 
-function PANEL:ReceiveDrop(panels, bDropped, menuIndex, x, y)
-	local panel = panels[1]
+vgui.Register("ixCWInventoryItem", PANEL, "DPanel")
 
-	if (!IsValid(panel)) then
-		self.previewPanel = nil
+-- the main inventory panel: weight form + category forms of item icons
+local PANEL = {}
+
+function PANEL:Init()
+	-- helix's inventory net handlers (ixInventorySet/Move/Remove) index
+	-- panel.panels[id] and call panel:AddIcon / icon:Move on ix.gui.inv1.
+	-- keep that contract: a map of item id -> icon wrapper, refreshed on
+	-- every rebuild.
+	self.panels = {}
+
+	self.list = self:Add("ixCWPanelList")
+	self.list:Dock(FILL)
+	self.list:SetPadding(ix.cw.S(8))
+	self.list:SetSpacing(ix.cw.S(8))
+
+	self:Rebuild()
+end
+
+function PANEL:Rebuild()
+	self.list:Clear()
+	self.panels = {}
+
+	local character = LocalPlayer():GetCharacter()
+
+	if (!character) then
 		return
 	end
 
-	if (bDropped) then
-		local inventory = ix.item.inventories[self.invID]
+	local inventory = character:GetInventory()
 
-		if (inventory and panel.OnDrop) then
-			local dropX = math.ceil((x - 4 - (panel.gridW - 1) * 32) / self.iconSize)
-			local dropY = math.ceil((y - self:GetPadding(2) - (panel.gridH - 1) * 32) / self.iconSize)
+	if (!inventory) then
+		return
+	end
 
-			panel:OnDrop(true, self, inventory, dropX, dropY)
+	self.invID = inventory:GetID()
+
+	-- weight form at the top
+	local weightForm = vgui.Create("ixCWBasicForm", self)
+	weightForm:SetText("Weight")
+	weightForm:AddItem(vgui.Create("ixCWInventoryWeight", self))
+	self.list:AddItem(weightForm)
+
+	-- group items by category
+	local categories = {}
+
+	for _, item in pairs(inventory:GetItems()) do
+		local category = item.category or "misc"
+		categories[category] = categories[category] or {}
+		categories[category][#categories[category] + 1] = item
+	end
+
+	-- sort category names alphabetically
+	local names = {}
+
+	for name in pairs(categories) do
+		names[#names + 1] = name
+	end
+
+	table.sort(names)
+
+	for _, name in ipairs(names) do
+		local items = categories[name]
+
+		table.sort(items, function(a, b)
+			return (a.id or 0) < (b.id or 0)
+		end)
+
+		local form = vgui.Create("ixCWBasicForm", self)
+		form:SetText(name)
+
+		-- horizontal flow of item icons inside the category
+		local flow = vgui.Create("DPanelList", form)
+		flow:EnableHorizontal(true)
+		flow:SetAutoSize(true)
+		flow:SetPadding(ix.cw.S(4))
+		flow:SetSpacing(ix.cw.S(4))
+		flow:SetPaintBackground(false)
+
+		for _, item in ipairs(items) do
+			local icon = vgui.Create("ixCWInventoryItem", self)
+			icon:SetItem(item, self.invID)
+			flow:AddItem(icon)
+
+			-- expose the wrapper to helix's net handlers (panel.panels[id])
+			if (item.id) then
+				self.panels[item.id] = icon
+			end
 		end
 
-		self.previewPanel = nil
-	else
-		self.previewPanel = panel
-		self.previewX = x
-		self.previewY = y
+		form:AddItem(flow)
+		self.list:AddItem(form)
 	end
+
+	self.list:InvalidateLayout(true)
 end
 
-vgui.Register("ixInventory", PANEL, "DFrame")
+function PANEL:Paint(width, height)
+	return true
+end
 
+-- helix's ixInventorySet handler calls panel:AddIcon(model, x, y, w, h, skin)
+-- then sets icon.itemID and panel.panels[item.id]. the weight list has no
+-- grid, so rebuild from the (already-updated) inventory data and return the
+-- matching wrapper. returning a valid panel keeps the handler's IsValid
+-- branch happy; the signature poll would catch it next frame regardless.
+function PANEL:AddIcon(model, x, y, w, h, skin)
+	self:Rebuild()
+
+	-- find the wrapper whose item matches the requested model/skin
+	for _, icon in pairs(self.panels) do
+		if (IsValid(icon) and icon.item) then
+			local itemModel = icon.item:GetModel() or "models/props_junk/popcan01a.mdl"
+
+			if (itemModel == model) then
+				return icon
+			end
+		end
+	end
+
+	return nil
+end
+
+vgui.Register("ixCWInventory", PANEL, "EditablePanel")
+
+-- register the inventory tab with the new weight-based panel
 hook.Add("CreateMenuButtons", "ixInventory", function(tabs)
 	if (hook.Run("CanPlayerViewInventory") == false) then
 		return
@@ -747,46 +362,51 @@ hook.Add("CreateMenuButtons", "ixInventory", function(tabs)
 	tabs["inv"] = {
 		bDefault = true,
 		Create = function(info, container)
-			local canvas = container:Add("DTileLayout")
-			local canvasLayout = canvas.PerformLayout
-			canvas.PerformLayout = nil -- we'll layout after we add the panels instead of each time one is added
-			canvas:SetBorder(0)
-			canvas:SetSpaceX(2)
-			canvas:SetSpaceY(2)
-			canvas:Dock(FILL)
-
-			ix.gui.menuInventoryContainer = canvas
-
-			local panel = canvas:Add("ixInventory")
-			panel:SetPos(0, 0)
-			panel:SetDraggable(false)
-			panel:SetSizable(false)
-			panel:SetTitle(nil)
-			panel.bNoBackgroundBlur = true
-			panel.childPanels = {}
-
-			local inventory = LocalPlayer():GetCharacter():GetInventory()
-
-			if (inventory) then
-				panel:SetInventory(inventory)
-			end
+			local panel = container:Add("ixCWInventory")
+			panel:Dock(FILL)
 
 			ix.gui.inv1 = panel
-
-			if (inventory and ix.option.Get("openBags", true)) then
-				for k, _ in inventory:Iter() do
-					if (!k.isBag) then
-						continue
-					end
-
-					k.functions.View.OnClick(k)
-				end
-			end
-
-			canvas.PerformLayout = canvasLayout
-			canvas:Layout()
+			ix.gui.menuInventoryContainer = container
 		end
 	}
+end)
+
+-- rebuild the list whenever the inventory contents change. a cheap signature
+-- (count + weight + id sum) polled each frame catches every add/remove/sync
+-- path without touching framework net handlers.
+hook.Add("Think", "ixCWInventoryRebuild", function()
+	local panel = ix.gui.inv1
+
+	if (!IsValid(panel) or !panel.Rebuild) then
+		return
+	end
+
+	local character = LocalPlayer():GetCharacter()
+
+	if (!character) then
+		return
+	end
+
+	local inventory = character:GetInventory()
+
+	if (!inventory) then
+		return
+	end
+
+	local count, weight, idSum = 0, 0, 0
+
+	for _, item in pairs(inventory:GetItems()) do
+		count = count + 1
+		weight = weight + ix.cw.GetItemWeight(item)
+		idSum = idSum + (item.id or 0)
+	end
+
+	local signature = count .. ":" .. weight .. ":" .. idSum
+
+	if (panel.ixLastSignature != signature) then
+		panel.ixLastSignature = signature
+		panel:Rebuild()
+	end
 end)
 
 hook.Add("PostRenderVGUI", "ixInvHelper", function()
