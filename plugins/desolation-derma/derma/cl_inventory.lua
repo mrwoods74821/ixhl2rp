@@ -205,6 +205,7 @@ function PANEL:SetItem(item, invID)
 	self.invID = invID
 
 	self.icon:SetModel(item:GetModel() or "models/props_junk/popcan01a.mdl", item:GetSkin())
+	self.ixLastModel = item:GetModel()
 	self.icon:SetHelixTooltip(function(tooltip)
 		ix.hud.PopulateItemTooltip(tooltip, item)
 	end)
@@ -215,6 +216,26 @@ function PANEL:SetItem(item, invID)
 
 	self.icon.DoRightClick = function()
 		OpenItemMenu(self.icon, item, invID)
+	end
+end
+
+-- refresh the icon's model when the item's data changes (e.g. a
+-- consumable's portion count dropping to a new model stage). the
+-- framework's ixInventoryData handler updates item.data and the tooltip
+-- but not the model; poll the resolved model each think and re-set it
+-- only when it actually changes.
+function PANEL:Think()
+	local item = self.item
+
+	if (!item or !item.GetModel or !IsValid(self.icon)) then
+		return
+	end
+
+	local model = item:GetModel()
+
+	if (model and model != self.ixLastModel) then
+		self.ixLastModel = model
+		self.icon:SetModel(model, item:GetSkin())
 	end
 end
 
