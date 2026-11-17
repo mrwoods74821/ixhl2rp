@@ -54,6 +54,21 @@ function ix.limb.GetColor(health)
 	end
 end
 
+-- health -> condition word for the status tooltip. thresholds match the
+-- color ramp so word and color always agree. survival conditions (bleeding,
+-- infected, etc.) will prepend here as those systems land.
+function ix.limb.GetStatusWord(health)
+	if (health > 75) then
+		return "Healthy"
+	elseif (health > 50) then
+		return "Bruised"
+	elseif (health > 25) then
+		return "Injured"
+	else
+		return "Mangled"
+	end
+end
+
 function ix.limb.BoneToHitGroup(bone)
 	return ix.limb.bones[bone] or HITGROUP_CHEST
 end

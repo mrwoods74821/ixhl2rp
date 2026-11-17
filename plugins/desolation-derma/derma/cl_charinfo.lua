@@ -142,12 +142,24 @@ function PANEL:Init()
 		end
 	end
 
-	-- hover tooltip listing each limb's health (Clockwork's mouse-box)
+	-- hover tooltip: mental state first, then each limb's condition
 	self.limbPanel:SetHelixTooltip(function(tooltip)
 		local title = tooltip:AddRow("title")
 		title:SetImportant()
-		title:SetText("LIMB STATUS")
+		title:SetText("STATUS")
 		title:SizeToContents()
+
+		-- mental state phrase, colored by the same green->red ramp as limbs
+		local mental = tooltip:AddRow("mental")
+		mental:SetText(ix.survival.GetMentalState(LocalPlayer()))
+		mental:SetTextColor(ix.survival.GetMentalColor(LocalPlayer()))
+		mental:SizeToContents()
+
+		-- spacer row: DockMargin isn't counted by the tooltip's
+		-- SizeToContents, so a real (empty) row makes the gap count
+		local spacer = tooltip:AddRow("spacer")
+		spacer:SetText("")
+		spacer:SetTall(ix.cw.S(8))
 
 		-- head first, then torso, then limbs (readable order)
 		local order = {HITGROUP_HEAD, HITGROUP_CHEST, HITGROUP_STOMACH,
@@ -156,10 +168,16 @@ function PANEL:Init()
 		for _, hitGroup in ipairs(order) do
 			local health = ix.limb.GetHealth(hitGroup)
 			local row = tooltip:AddRow("limb" .. hitGroup)
-			row:SetText(ix.limb.names[hitGroup] .. ": " .. health .. "% health")
+			row:SetText(ix.limb.names[hitGroup] .. ": " .. ix.limb.GetStatusWord(health))
 			row:SetTextColor(ix.limb.GetColor(health))
 			row:SizeToContents()
 		end
+
+		-- bottom padding so the last limb (Right Leg) isn't clipped by the
+		-- tooltip's scissor rect
+		local bottom = tooltip:AddRow("bottomPad")
+		bottom:SetText("")
+		bottom:SetTall(ix.cw.S(6))
 	end)
 
 	self:BuildActs()
@@ -307,6 +325,32 @@ function PANEL:BuildActs()
 	end
 
 	self.actForm:AddItem(actCombo)
+
+	-- sleep anywhere: lie down on flat ground using the bed animations.
+	-- emergency rest -- restores less fatigue than a sofa or bed.
+	local sleepButton = self.actForm:Add("DButton")
+	sleepButton:SetText("Sleep on ground")
+	sleepButton:SetFont("ixCWInputSmall")
+	sleepButton:SetTextColor(color_white)
+	sleepButton:SetTall(ix.cw.S(26))
+	sleepButton:SetExpensiveShadow(1, ix.cw.shadow)
+	sleepButton:SetTooltip("Lie down and sleep on the ground. Requires flat ground. Restores less sleep than a bed or sofa.")
+	sleepButton.Paint = function(this, w, h)
+		ix.cw.bgSmall:Draw(0, 0, w, h, Color(150, 150, 150, 255), 4)
+
+		if (this:IsHovered()) then
+			ix.cw.bgSmall:Draw(0, 0, w, h, ColorAlpha(ix.cw.targetID, 40), 4)
+		end
+	end
+	sleepButton.DoClick = function()
+		net.Start("ixFurnitureGroundSleep")
+		net.SendToServer()
+
+		surface.PlaySound("buttons/button14.wav")
+		self:Close()
+	end
+
+	self.actForm:AddItem(sleepButton)
 end
 
 function PANEL:PositionPanels()
