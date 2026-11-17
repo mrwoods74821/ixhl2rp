@@ -27,6 +27,21 @@ ix.config.Add("survivalFatigueRate", 0.2, "Fatigue points lost per minute while 
 	category = "survival"
 })
 
+-- sleep regeneration: fatigue points restored per minute while sleeping.
+-- bed restores the most, sofa the middle, ground the least (emergency rest).
+ix.config.Add("survivalSleepBedRate", 2.0, "Fatigue points restored per minute sleeping on a bed.", nil, {
+	data = {min = 0, max = 20, decimals = 2},
+	category = "survival"
+})
+ix.config.Add("survivalSleepSofaRate", 1.2, "Fatigue points restored per minute sleeping on a sofa.", nil, {
+	data = {min = 0, max = 20, decimals = 2},
+	category = "survival"
+})
+ix.config.Add("survivalSleepGroundRate", 0.6, "Fatigue points restored per minute sleeping on the ground.", nil, {
+	data = {min = 0, max = 20, decimals = 2},
+	category = "survival"
+})
+
 -- damage per second applied when a need is fully depleted
 ix.config.Add("survivalStarveDamage", 1, "Health lost per second while starving (hunger at 0).", nil, {
 	data = {min = 0, max = 20, decimals = 2},
@@ -74,6 +89,43 @@ function ix.survival.Clamp(value)
 	return math.Clamp(value or 0, 0, 100)
 end
 
+-- mental state shown in the F1 status menu as a first-person phrase.
+-- placeholder for the upcoming mentality survival mechanic (happiness,
+-- depression, etc.) -- reads a networked "mentality" value (0-100) when
+-- that system lands. defaults to feeling good when no value is set.
+function ix.survival.GetMentalState(client)
+	local mentality = client:GetNetVar("mentality")
+
+	if (mentality == nil) then
+		return "I'm feeling good."
+	end
+
+	mentality = ix.survival.Clamp(mentality)
+
+	if (mentality >= 80) then
+		return "I'm feeling great."
+	elseif (mentality >= 60) then
+		return "I'm feeling good."
+	elseif (mentality >= 40) then
+		return "I'm feeling a bit off."
+	elseif (mentality >= 20) then
+		return "I'm feeling pretty low."
+	else
+		return "I'm feeling terrible."
+	end
+end
+
+-- mental state color: same green/yellow/orange/red ramp as limb health.
+function ix.survival.GetMentalColor(client)
+	local mentality = client:GetNetVar("mentality")
+
+	if (mentality == nil) then
+		mentality = 100
+	end
+
+	return ix.limb.GetColor(ix.survival.Clamp(mentality))
+end
+
 if (SERVER) then
 	-- replenish a need by amount (negative amounts drain). returns the new value.
 	function ix.survival.Replenish(client, need, amount)
@@ -110,6 +162,13 @@ if (SERVER) then
 		local starveDamage = ix.config.Get("survivalStarveDamage", 1)
 		local dehydrateDamage = ix.config.Get("survivalDehydrateDamage", 1.5)
 
+		-- sleep regen per second, keyed by surface (bed > sofa > ground)
+		local sleepRates = {
+			bed = ix.config.Get("survivalSleepBedRate", 2.0) / 60,
+			sofa = ix.config.Get("survivalSleepSofaRate", 1.2) / 60,
+			ground = ix.config.Get("survivalSleepGroundRate", 0.6) / 60
+		}
+
 		for _, client in ipairs(player.GetAll()) do
 			local character = client:GetCharacter()
 
@@ -120,8 +179,17 @@ if (SERVER) then
 			ix.survival.Replenish(client, "hunger", -hungerRate)
 			ix.survival.Replenish(client, "thirst", -thirstRate)
 
-			-- fatigue only drains while awake (sleep system restores it)
-			if (!client:GetNetVar("ixSleeping", false)) then
+			-- fatigue drains while awake; sleeping restores it by surface quality
+			local sleepSurface = client:GetNetVar("ixSleeping")
+
+			if (sleepSurface) then
+				local value = ix.survival.Replenish(client, "fatigue", sleepRates[sleepSurface] or sleepRates.ground)
+
+				-- fully rested: no reason to keep sleeping, wake up automatically
+				if (value >= 100 and ix.furniture and ix.furniture.Exit) then
+					ix.furniture.Exit(client)
+				end
+			else
 				ix.survival.Replenish(client, "fatigue", -fatigueRate)
 			end
 
@@ -224,3 +292,6 @@ else
 		print("[survival] alert preview " .. (bEnable and "ON (all icons shown)" or "OFF"))
 	end)
 end
+
+-- furniture resting (beds/sofas): shared enter/exit logic
+ix.util.Include("sh_furniture.lua")
