@@ -8,7 +8,7 @@ ITEM.portions = 3
 ITEM.price = 22
 
 ITEM.hunger = 50
-ITEM.thirst = 0
+ITEM.thirst = -10
 ITEM.fatigue = 0
 ITEM.health = 10
 ITEM.stamina = 0
