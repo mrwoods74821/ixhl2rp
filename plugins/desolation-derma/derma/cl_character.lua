@@ -150,12 +150,15 @@ local CW_TARGETID = Color(241, 208, 94)
 local CW_DISABLED = Color(205, 205, 205)
 local CW_SHADOW = Color(0, 0, 0, 150)
 
--- theme fonts: huge=32 (title), small=12 (buttons/description), tiny=10 (author)
+-- theme fonts: huge=56 (title), small=20 (buttons/subtitle), tiny=10
 surface.CreateFont("ixDesolationMenuHuge", {
-	font = CW_FONT, size = ScreenScale(32), weight = 600, antialias = true, extended = true
+	font = CW_FONT, size = ScreenScale(56), weight = 600, antialias = true, extended = true
 })
 surface.CreateFont("ixDesolationMenuSmall", {
-	font = CW_FONT, size = ScreenScale(12), weight = 600, antialias = true, extended = true
+	font = CW_FONT, size = ScreenScale(20), weight = 600, antialias = true, extended = true
+})
+surface.CreateFont("ixDesolationMenuSub", {
+	font = CW_FONT, size = ScreenScale(13), weight = 600, antialias = true, extended = true
 })
 surface.CreateFont("ixDesolationMenuTiny", {
 	font = CW_FONT, size = ScreenScale(10), weight = 600, antialias = true, extended = true
@@ -164,10 +167,13 @@ surface.CreateFont("ixDesolationMenuTiny", {
 -- recreate on resolution change (clockwork re-runs CreateFonts the same way)
 hook.Add("ScreenResolutionChanged", "ixDesolationMenuFonts", function()
 	surface.CreateFont("ixDesolationMenuHuge", {
-		font = CW_FONT, size = ScreenScale(32), weight = 600, antialias = true, extended = true
+		font = CW_FONT, size = ScreenScale(56), weight = 600, antialias = true, extended = true
 	})
 	surface.CreateFont("ixDesolationMenuSmall", {
-		font = CW_FONT, size = ScreenScale(12), weight = 600, antialias = true, extended = true
+		font = CW_FONT, size = ScreenScale(20), weight = 600, antialias = true, extended = true
+	})
+	surface.CreateFont("ixDesolationMenuSub", {
+		font = CW_FONT, size = ScreenScale(13), weight = 600, antialias = true, extended = true
 	})
 	surface.CreateFont("ixDesolationMenuTiny", {
 		font = CW_FONT, size = ScreenScale(10), weight = 600, antialias = true, extended = true
@@ -234,36 +240,34 @@ function PANEL:Init()
 	infoLabel:SizeToContents()
 	infoLabel:SetPos(scrW - infoLabel:GetWide() - 4, scrH - infoLabel:GetTall() - 4)
 
-	-- title block: logo (or upper-case title), description, author credit
-	local logo = Schema.logo and ix.util.GetMaterial(Schema.logo)
-	self.logoMaterial = (logo and not logo:IsError()) and logo or nil
+	-- coverart: right-anchored image that slides in from the right and fades,
+	-- drawn behind the title (added first so it paints beneath the labels)
+	self.coverArt = self:Add("DImage")
+	local coverMat = Material("desolation/gui/coverart.png", "smooth")
+	self.coverArt:SetMaterial(coverMat)
 
-	if (self.logoMaterial) then
-		self.logoImage = self:Add("DImage")
-		self.logoImage:SetMaterial(self.logoMaterial)
-		self.logoImage:SetSize(ix.cw.S(512), ix.cw.S(512) * self.logoMaterial:Height() / self.logoMaterial:Width())
-	else
-		self.titleLabel = self:Add("DLabel")
-		self.titleLabel:SetFont("ixDesolationMenuHuge")
-		self.titleLabel:SetTextColor(color_white)
-		self.titleLabel:SetExpensiveShadow(1, CW_SHADOW)
-		self.titleLabel:SetText((L2("schemaName") or Schema.name or L"unknown"):utf8upper())
-		self.titleLabel:SizeToContents()
-	end
+	local coverW = math.floor(scrW * 0.65)
+	local coverH = math.floor(coverW * coverMat:Height() / coverMat:Width())
+	self.coverArt:SetSize(coverW, coverH)
+	self.coverArt.coverW = coverW
+	self.coverArt.coverH = coverH
+	self.coverArt:SetPos(scrW, scrH * 0.5 - coverH * 0.5)
+	self.coverArt:SetAlpha(0)
+
+	-- title block: white "Desolation." title, yellow subtitle, author credit
+	self.titleLabel = self:Add("DLabel")
+	self.titleLabel:SetFont("ixDesolationMenuHuge")
+	self.titleLabel:SetTextColor(color_white)
+	self.titleLabel:SetExpensiveShadow(1, CW_SHADOW)
+	self.titleLabel:SetText("Desolation.")
+	self.titleLabel:SizeToContents()
 
 	self.subLabel = self:Add("DLabel")
-	self.subLabel:SetFont("ixDesolationMenuSmall")
-	self.subLabel:SetTextColor(color_white)
+	self.subLabel:SetFont("ixDesolationMenuSub")
+	self.subLabel:SetTextColor(CW_INFORMATION)
 	self.subLabel:SetExpensiveShadow(1, CW_SHADOW)
-	self.subLabel:SetText((L2("schemaDesc") or Schema.description or ""):utf8upper())
+	self.subLabel:SetText("Dark Half-Life 2 Roleplay")
 	self.subLabel:SizeToContents()
-
-	self.authorLabel = self:Add("DLabel")
-	self.authorLabel:SetFont("ixDesolationMenuTiny")
-	self.authorLabel:SetTextColor(color_white)
-	self.authorLabel:SetExpensiveShadow(1, CW_SHADOW)
-	self.authorLabel:SetText("DEVELOPED BY " .. (Schema.author or ""):utf8upper())
-	self.authorLabel:SizeToContents()
 
 	-- top bar buttons (clockwork: NEW left-quarter, LEAVE center, LOAD right-quarter)
 	self.createButton = self:Add("DButton")
@@ -327,14 +331,12 @@ function PANEL:ResetTextAndPositions()
 			self.logoImage.y + self.logoImage:GetTall() + 8)
 	else
 		self.titleLabel:SetPos(centerX - self.titleLabel:GetWide() * 0.5, scrH * 0.4)
-		self.subLabel:SetPos(centerX - self.subLabel:GetWide() * 0.5,
-			self.titleLabel.y + self.titleLabel:GetTall() + 8)
-	end
 
-	-- author credit right-aligned to the description's right edge
-	self.authorLabel:SetPos(
-		self.subLabel.x + self.subLabel:GetWide() - self.authorLabel:GetWide(),
-		self.subLabel.y + self.subLabel:GetTall() + 4)
+		-- subtitle right-aligned to the title's right edge, tucked close
+		local titleRight = self.titleLabel.x + self.titleLabel:GetWide()
+		self.subLabel:SetPos(titleRight - self.subLabel:GetWide(),
+			self.titleLabel.y + self.titleLabel:GetTall() - ix.cw.S(10))
+	end
 
 	-- NEW anchored at quarter width, LOAD at three-quarter width (left edges,
 	-- as clockwork does), LEAVE/RETURN centered between them
@@ -404,7 +406,6 @@ function PANEL:OnDim()
 	if (IsValid(self.logoImage)) then self.logoImage:SetVisible(false) end
 	if (IsValid(self.titleLabel)) then self.titleLabel:SetVisible(false) end
 	self.subLabel:SetVisible(false)
-	self.authorLabel:SetVisible(false)
 end
 
 function PANEL:OnUndim()
@@ -418,7 +419,6 @@ function PANEL:OnUndim()
 	if (IsValid(self.logoImage)) then self.logoImage:SetVisible(true) end
 	if (IsValid(self.titleLabel)) then self.titleLabel:SetVisible(true) end
 	self.subLabel:SetVisible(true)
-	self.authorLabel:SetVisible(true)
 
 	-- we may have just deleted a character so update the status of the return button
 	self.bUsingCharacter = LocalPlayer().GetCharacter and LocalPlayer():GetCharacter()
@@ -450,7 +450,20 @@ function PANEL:Think()
 	if (IsValid(self.logoImage)) then self.logoImage:SetAlpha(alpha) end
 	if (IsValid(self.titleLabel)) then self.titleLabel:SetAlpha(alpha) end
 	self.subLabel:SetAlpha(alpha)
-	self.authorLabel:SetAlpha(alpha)
+
+	-- coverart slides in from the right and fades on the same dim curve:
+	-- fraction 1 = centered on screen, 0 = fully offscreen right
+	if (IsValid(self.coverArt)) then
+		local fraction = alpha / 255
+		local scrW, scrH = ScrW(), ScrH()
+		local coverW = self.coverArt.coverW or self.coverArt:GetWide()
+		local coverH = self.coverArt.coverH or self.coverArt:GetTall()
+		local restX = scrW * 0.5 - coverW * 0.5
+		local y = scrH * 0.5 - coverH * 0.5
+
+		self.coverArt:SetPos(restX + (scrW - restX) * (1 - fraction), y)
+		self.coverArt:SetAlpha(alpha)
+	end
 end
 
 vgui.Register("ixCharMenuMain", PANEL, "ixCharMenuPanel")
@@ -476,6 +489,17 @@ function PANEL:Init()
 
 	-- main menu panel
 	self.mainPanel = self:Add("ixCharMenuMain")
+
+	-- intro: start dimmed (coverart offscreen right, title hidden), wait a
+	-- beat after loading in, then undim so the coverart slides in from the
+	-- right and the title fades in on top
+	self.mainPanel.currentDimAmount = self.mainPanel.targetDimAmount
+
+	timer.Create("ixDesolationMenuIntro", 1.5, 1, function()
+		if (IsValid(self) and IsValid(self.mainPanel)) then
+			self.mainPanel:Undim()
+		end
+	end)
 
 	-- new character panel
 	self.newCharacterPanel = self:Add("ixCharMenuNew")
