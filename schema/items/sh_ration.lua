@@ -2,7 +2,7 @@
 ITEM.name = "Ration"
 ITEM.model = Model("models/weapons/w_package.mdl")
 ITEM.description = "A shrink-wrapped packet containing some food and money."
-ITEM.items = {"supplements", "water"}
+ITEM.items = {"beans", "purified_water"}
 
 ITEM.functions.Open = {
 	OnRun = function(itemTable)
