@@ -1,0 +1,386 @@
+-- F1 character info menu (Clockwork's info menu replica). hold F1
+-- (gm_showhelp) to show a centered character info card with the limb
+-- damage body diagram to its right; release to close, exactly like
+-- Clockwork's IsInfoMenuOpen/KEY_F1 think loop.
+--
+-- info card: character name, class, faction, money (Clockwork
+-- GetPlayerInfoText: NAME/CLASS sub-boxes + CASH line). limb diagram:
+-- Clockwork DrawDateTime's limb block -- body silhouette at 150 alpha,
+-- each limb overlaid tinted by its health color, hover for the
+-- "Limb: N% health" list.
+
+local PANEL = {}
+
+function PANEL:Init()
+	self:SetSize(ScrW(), ScrH())
+	self:SetPos(0, 0)
+	self:MakePopup()
+
+	self.alpha = 0
+	self:AlphaTo(255, 0.2, 0)
+
+	-- character info card (left) ------------------------------------
+	self.card = self:Add("DPanel")
+	self.card:SetPaintBackground(false)
+
+	local character = LocalPlayer():GetCharacter()
+	local lines = {}
+
+	if (character) then
+		local money = character:GetMoney()
+
+		if (money > 0) then
+			lines[#lines + 1] = {text = "CASH: " .. ix.currency.Get(money), color = color_white}
+		end
+
+		lines[#lines + 1] = {text = "NAME: " .. character:GetName(), color = ix.cw.information, big = true}
+
+		local class = ix.class.list[character:GetClass()]
+
+		if (class) then
+			lines[#lines + 1] = {text = "CLASS: " .. L(class.name), color = ix.cw.information, big = true}
+		end
+
+		local faction = ix.faction.indices[LocalPlayer():Team()]
+
+		if (faction) then
+			lines[#lines + 1] = {text = "FACTION: " .. L(faction.name), color = ix.cw.information, big = true}
+		end
+	end
+
+	self.lines = lines
+
+	-- measure the info lines; the description is wrapped to the final
+	-- card width with markup so its height is known up front (no dock
+	-- margins or deferred timers, which raced the layout and produced
+	-- short/stretched cards)
+	local pad = ix.cw.S(12)
+	local width, linesHeight = ix.cw.S(220), ix.cw.S(8)
+
+	for _, line in ipairs(lines) do
+		surface.SetFont(line.big and "ixCWFormTitle" or "ixCWTooltipText")
+		local w, h = surface.GetTextSize(line.text)
+		width = math.max(width, w + pad * 2)
+		linesHeight = linesHeight + h + ix.cw.S(6)
+	end
+
+	-- description markup wrapped to the card's inner width
+	local descHeight = 0
+
+	if (character) then
+		local description = character:GetDescription()
+
+		if (description and description != "") then
+			self.descMarkup = ix.markup.Parse(
+				'<font=ixCWTooltipText>' .. description:gsub("<", "&lt;") .. '</font>',
+				width - pad * 2
+			)
+
+			descHeight = self.descMarkup:GetHeight() + ix.cw.S(10)
+		end
+	end
+
+	self.card:SetSize(width, linesHeight + descHeight + ix.cw.S(8))
+	self.card.Paint = function(this, w, h)
+		ix.cw.bgTransparent:Draw(0, 0, w, h, Color(255, 255, 255, 140))
+
+		local y = ix.cw.S(8)
+
+		for _, line in ipairs(self.lines) do
+			local font = line.big and "ixCWFormTitle" or "ixCWTooltipText"
+
+			draw.SimpleText(line.text, font, pad, y, line.color, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+
+			surface.SetFont(font)
+			local _, th = surface.GetTextSize(line.text)
+			y = y + th + ix.cw.S(6)
+		end
+
+		if (self.descMarkup) then
+			self.descMarkup:draw(pad, y + ix.cw.S(2), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+		end
+	end
+
+	-- clickable description region: opens the framework's CharDesc
+	-- string editor (server RequestString, same as the you-tab label)
+	if (self.descMarkup) then
+		self.descButton = self.card:Add("DButton")
+		self.descButton:SetText("")
+		self.descButton:SetCursor("hand")
+		self.descButton:SetTooltip("Click to edit your character description.")
+		self.descButton:SetPos(pad, linesHeight + ix.cw.S(2))
+		self.descButton:SetSize(width - pad * 2, descHeight - ix.cw.S(6))
+		self.descButton.Paint = function(this, w, h)
+			if (this:IsHovered()) then
+				surface.SetDrawColor(243, 210, 104, 25)
+				surface.DrawRect(0, 0, w, h)
+			end
+		end
+		self.descButton.DoClick = function()
+			ix.command.Send("CharDesc")
+		end
+	end
+
+	-- limb diagram (right of the card, Clockwork's 120x240 at 1080p) --
+	self.limbPanel = self:Add("DPanel")
+	self.limbPanel:SetSize(ix.cw.S(120), ix.cw.S(240))
+	self.limbPanel:SetPaintBackground(false)
+	self.limbPanel.Paint = function(this, w, h)
+		-- body silhouette
+		surface.SetDrawColor(255, 255, 255, 150)
+		surface.SetMaterial(ix.limb.textures["body"])
+		surface.DrawTexturedRect(0, 0, w, h)
+
+		-- each limb tinted by health (Clockwork limb:GetColor ramp)
+		for hitGroup, name in pairs(ix.limb.names) do
+			local health = ix.limb.GetHealth(hitGroup)
+			local color = ix.limb.GetColor(health)
+
+			surface.SetDrawColor(color.r, color.g, color.b, 150)
+			surface.SetMaterial(ix.limb.textures[hitGroup])
+			surface.DrawTexturedRect(0, 0, w, h)
+		end
+	end
+
+	-- hover tooltip listing each limb's health (Clockwork's mouse-box)
+	self.limbPanel:SetHelixTooltip(function(tooltip)
+		local title = tooltip:AddRow("title")
+		title:SetImportant()
+		title:SetText("LIMB STATUS")
+		title:SizeToContents()
+
+		-- head first, then torso, then limbs (readable order)
+		local order = {HITGROUP_HEAD, HITGROUP_CHEST, HITGROUP_STOMACH,
+			HITGROUP_LEFTARM, HITGROUP_RIGHTARM, HITGROUP_LEFTLEG, HITGROUP_RIGHTLEG}
+
+		for _, hitGroup in ipairs(order) do
+			local health = ix.limb.GetHealth(hitGroup)
+			local row = tooltip:AddRow("limb" .. hitGroup)
+			row:SetText(ix.limb.names[hitGroup] .. ": " .. health .. "% health")
+			row:SetTextColor(ix.limb.GetColor(health))
+			row:SizeToContents()
+		end
+	end)
+
+	self:BuildActs()
+	self:PositionPanels()
+end
+
+-- quick actions: act dropdown plays single-variant acts on selection;
+-- multi-variant acts reveal a variant dropdown that plays on selection.
+-- runs the same Act<Name> chat commands the act plugin registers
+-- (ix.command.Send), so all server-side checks stay in force.
+local function StyleCombo(combo, placeholder)
+	combo:SetFont("ixCWInputSmall")
+	combo:SetSortItems(false)
+	combo:SetTall(ix.cw.S(26))
+	combo:SetTextInset(ix.cw.S(8), 0)
+	combo:SetTextColor(color_white)
+	combo:SetExpensiveShadow(1, ix.cw.shadow)
+	combo:SetValue(placeholder)
+
+	-- grunge box + amber hover, same treatment as the form ComboBox
+	combo.Paint = function(this, w, h)
+		ix.cw.bgSmall:Draw(0, 0, w, h, Color(150, 150, 150, 255), 4)
+
+		if (this.Hovered or this:IsMenuOpen()) then
+			ix.cw.bgSmall:Draw(0, 0, w, h, ColorAlpha(ix.cw.targetID, 40), 4)
+		end
+	end
+
+	combo.DropButton.Paint = function(_, w, h)
+		local cx, cy = w * 0.5, h * 0.5
+		surface.SetDrawColor(255, 255, 255, 200)
+		surface.DrawLine(cx - 4, cy - 2, cx, cy + 2)
+		surface.DrawLine(cx, cy + 2, cx + 4, cy - 2)
+	end
+end
+
+function PANEL:BuildActs()
+	if (!ix.act or !ix.act.stored) then
+		return
+	end
+
+	local modelClass = ix.anim.GetModelClass(LocalPlayer():GetModel())
+	local acts = {}
+
+	for name, classes in pairs(ix.act.stored) do
+		local data = classes[modelClass]
+
+		if (data) then
+			acts[#acts + 1] = {name = name, variants = #data.sequence}
+		end
+	end
+
+	if (#acts == 0) then
+		return
+	end
+
+	table.sort(acts, function(a, b)
+		return a.name < b.name
+	end)
+
+	self.actForm = self:Add("ixCWBasicForm")
+	self.actForm:SetText("Quick Actions")
+
+	-- shared send: same Act<Name> chat command path, server checks intact
+	local function Perform(act, variant)
+		if ((self.nextAct or 0) > CurTime()) then
+			return
+		end
+
+		self.nextAct = CurTime() + 0.5
+
+		if (variant and variant > 1) then
+			ix.command.Send("Act" .. act.name, variant)
+		else
+			ix.command.Send("Act" .. act.name)
+		end
+
+		surface.PlaySound("buttons/button14.wav")
+	end
+
+	-- variant dropdown: created lazily, only when a multi-variant act is
+	-- selected, so it never occupies space for single-variant acts
+	local variantCombo
+
+	local function ShowVariants(act)
+		if (!IsValid(variantCombo)) then
+			variantCombo = vgui.Create("DComboBox", self.actForm)
+			StyleCombo(variantCombo, "Select a variant...")
+			variantCombo:SetTooltip("Choose a variant to perform.")
+			variantCombo.OnSelect = function(_, index, label, variant)
+				local choiceID = self.actCombo:GetSelectedID()
+				local current = choiceID and self.actCombo:GetOptionData(choiceID)
+
+				if (current) then
+					Perform(current, variant)
+				end
+			end
+
+			self.actForm:AddItem(variantCombo)
+		end
+
+		variantCombo:Clear()
+
+		for variant = 1, act.variants do
+			variantCombo:AddChoice("VARIANT " .. variant, variant)
+		end
+
+		variantCombo:SetValue("Select a variant...")
+		variantCombo:SetVisible(true)
+	end
+
+	local function HideVariants()
+		if (IsValid(variantCombo)) then
+			variantCombo:SetVisible(false)
+		end
+	end
+
+	-- act dropdown: single-variant acts play immediately on selection;
+	-- multi-variant acts reveal the variant dropdown
+	local actCombo = vgui.Create("DComboBox", self.actForm)
+	StyleCombo(actCombo, "Select an act...")
+	actCombo:SetTooltip("Choose an act to perform.")
+	self.actCombo = actCombo
+
+	for _, act in ipairs(acts) do
+		local label = act.name:utf8upper()
+
+		if (act.variants > 1) then
+			label = label .. " (" .. act.variants .. " VARIANTS)"
+		end
+
+		actCombo:AddChoice(label, act)
+	end
+
+	actCombo.OnSelect = function(_, index, label, act)
+		if (act.variants > 1) then
+			ShowVariants(act)
+		else
+			HideVariants()
+
+			Perform(act, 1)
+		end
+
+		self.actForm:InvalidateLayout(true)
+	end
+
+	self.actForm:AddItem(actCombo)
+end
+
+function PANEL:PositionPanels()
+	-- Clockwork: info box centered at 20% screen height, limb diagram
+	-- 32px to the right of the box
+	local cardX = ScrW() / 2 - self.card:GetWide() / 2
+	local cardY = ScrH() * 0.2
+
+	self.card:SetPos(cardX, cardY)
+	self.limbPanel:SetPos(cardX + self.card:GetWide() + ix.cw.S(32), cardY + ix.cw.S(8))
+
+	-- quick actions form below the info card, matched to its width
+	if (IsValid(self.actForm)) then
+		self.actForm:SetWide(math.max(self.card:GetWide(), ix.cw.S(280)))
+		self.actForm:InvalidateLayout(true)
+		self.actForm:SetPos(cardX, cardY + self.card:GetTall() + ix.cw.S(12))
+	end
+end
+
+function PANEL:OnScreenSizeChanged()
+	self:SetSize(ScrW(), ScrH())
+	self:PositionPanels()
+end
+
+function PANEL:Paint(width, height)
+	-- light dim so the info reads over the world (Clockwork blurs; a
+	-- dim is the cheap equivalent that keeps the limb colors legible)
+	surface.SetDrawColor(0, 0, 0, 120)
+	surface.DrawRect(0, 0, width, height)
+end
+
+function PANEL:Close()
+	if (self.bClosing) then
+		return
+	end
+
+	self.bClosing = true
+	ix.gui.characterInfo = nil
+
+	self:SetMouseInputEnabled(false)
+	self:SetKeyboardInputEnabled(false)
+	self:AlphaTo(0, 0.15, 0, function(_, this)
+		if (IsValid(this)) then
+			this:Remove()
+		end
+	end)
+end
+
+function PANEL:OnKeyCodePressed(key)
+	if (key == KEY_ESCAPE or key == KEY_F1) then
+		self:Close()
+	end
+end
+
+vgui.Register("ixCWCharacterInfo", PANEL, "EditablePanel")
+
+-- toggle F1 (Clockwork's hold-to-show can't host clickable buttons: the
+-- menu would close the moment F1 is released to click). press F1 to open,
+-- press F1 again or Escape to close.
+hook.Add("PlayerBindPress", "ixCWCharacterInfoOpen", function(client, bind, pressed)
+	if (bind == "gm_showhelp" and pressed) then
+		if (IsValid(ix.gui.characterInfo)) then
+			ix.gui.characterInfo:Close()
+
+			return true
+		end
+
+		-- don't open over the main menu or character menu
+		if (IsValid(ix.gui.menu) or (IsValid(ix.gui.characterMenu) and !ix.gui.characterMenu:IsClosing())) then
+			return true
+		end
+
+		ix.gui.characterInfo = vgui.Create("ixCWCharacterInfo")
+
+		return true
+	end
+end)

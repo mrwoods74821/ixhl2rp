@@ -266,7 +266,7 @@ function PANEL:Init()
 	self.subLabel:SetFont("ixDesolationMenuSub")
 	self.subLabel:SetTextColor(CW_INFORMATION)
 	self.subLabel:SetExpensiveShadow(1, CW_SHADOW)
-	self.subLabel:SetText("Dark Half-Life 2 Roleplay")
+	self.subLabel:SetText("Half-Life 2 Roleplay")
 	self.subLabel:SizeToContents()
 
 	-- intro fraction: drives ONLY the title card + cover art slide/fade.

@@ -11,5 +11,10 @@ ITEM.functions.Apply = {
 		local client = itemTable.player
 
 		client:SetHealth(math.min(client:Health() + 20, 100))
+
+		-- Clockwork bandage: heals all limbs alongside health
+		if (SERVER and ix.limb) then
+			ix.limb.HealBody(client, 20)
+		end
 	end
 }
