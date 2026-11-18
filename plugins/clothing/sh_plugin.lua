@@ -23,6 +23,22 @@ ix.clothing.bodygroupAliases = {
 
 function ix.clothing.ResolveBodygroup(client, key)
 	if (isnumber(key)) then
+		-- torso items were authored with numeric key 0 (the torso group on
+		-- the original citizen models). on models where group 0 is something
+		-- else (e.g. pandafishizens' "male_05" variant group), remap 0 to the
+		-- real torso group so shirts actually apply.
+		if (key == 0) then
+			local name = client:GetBodygroupName(0)
+
+			if (name and name:lower() != "torso") then
+				local torso = client:FindBodygroupByName("torso")
+
+				if (torso > -1) then
+					return torso
+				end
+			end
+		end
+
 		return key
 	end
 

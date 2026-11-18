@@ -31,13 +31,41 @@ ITEM.functions.RollUpSleeves = {
 		item:SetData("sleevesRolled", true)
 		ix.clothing.Reapply(item.player)
 
+		if (IsValid(item.player)) then
+			item.player:EmitSound("foley/inventory/inv_move4.mp3", 75, 100, 0.5)
+		end
+
 		return false
 	end,
 	OnCanRun = function(item)
 		local client = item.player
 
-		return !IsValid(item.entity) and IsValid(client) and item:GetData("equip") == true
-			and item:GetData("sleevesRolled", false) != true
+		-- only while this exact shirt is worn: an unequipped shirt in the
+		-- bag can't have its sleeves rolled
+		if (IsValid(item.entity) or !IsValid(client) or item:GetData("equip") != true) then
+			return false
+		end
+
+		if (item:GetData("sleevesRolled", false) == true) then
+			return false
+		end
+
+		-- confirm this instance is the one actually equipped in the torso
+		-- slot (another shirt may have taken its place)
+		local character = client:GetCharacter()
+		local inventory = character and character:GetInventory()
+
+		if (!inventory) then
+			return false
+		end
+
+		for other in inventory:Iter() do
+			if (other.id == item.id and other:GetData("equip") == true) then
+				return true
+			end
+		end
+
+		return false
 	end
 }
 
@@ -48,12 +76,36 @@ ITEM.functions.RollDownSleeves = {
 		item:SetData("sleevesRolled", false)
 		ix.clothing.Reapply(item.player)
 
+		if (IsValid(item.player)) then
+			item.player:EmitSound("foley/inventory/inv_move4.mp3", 75, 100, 0.5)
+		end
+
 		return false
 	end,
 	OnCanRun = function(item)
 		local client = item.player
 
-		return !IsValid(item.entity) and IsValid(client) and item:GetData("equip") == true
-			and item:GetData("sleevesRolled", false) == true
+		if (IsValid(item.entity) or !IsValid(client) or item:GetData("equip") != true) then
+			return false
+		end
+
+		if (item:GetData("sleevesRolled", false) != true) then
+			return false
+		end
+
+		local character = client:GetCharacter()
+		local inventory = character and character:GetInventory()
+
+		if (!inventory) then
+			return false
+		end
+
+		for other in inventory:Iter() do
+			if (other.id == item.id and other:GetData("equip") == true) then
+				return true
+			end
+		end
+
+		return false
 	end
 }

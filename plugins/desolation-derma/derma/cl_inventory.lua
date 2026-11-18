@@ -200,6 +200,16 @@ function PANEL:Paint(width, height)
 	return true
 end
 
+-- green outline around any equipped item (clothing or otherwise)
+function PANEL:PaintOver(width, height)
+	local item = self.item
+
+	if (item and item.GetData and item:GetData("equip")) then
+		surface.SetDrawColor(110, 255, 110, 220)
+		surface.DrawOutlinedRect(1, 1, width - 2, height - 2, 2)
+	end
+end
+
 function PANEL:SetItem(item, invID)
 	self.item = item
 	self.invID = invID

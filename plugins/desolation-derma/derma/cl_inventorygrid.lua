@@ -254,6 +254,12 @@ end
 function PANEL:PaintOver(width, height)
 	local itemTable = self.itemTable
 
+	-- green outline around any equipped item (clothing or otherwise)
+	if (itemTable and itemTable.GetData and itemTable:GetData("equip")) then
+		surface.SetDrawColor(110, 255, 110, 220)
+		surface.DrawOutlinedRect(1, 1, width - 2, height - 2, 2)
+	end
+
 	if (itemTable and itemTable.PaintOver) then
 		itemTable.PaintOver(self, itemTable, width, height)
 	end
