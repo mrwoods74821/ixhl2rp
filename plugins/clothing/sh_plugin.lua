@@ -246,28 +246,49 @@ if (SERVER) then
 			return false
 		end
 
+		-- outfit one creation group: find the matching clothing item, add it
+		-- to the inventory and equip it. inventory:Add returns grid x, y (or
+		-- false), NOT the item — the instance is created asynchronously, so
+		-- the equip flag is passed as initial item data instead.
+		local function outfit(index, sub)
+			local name = groupName(index)
+			local lower = name and name:lower() or ""
+
+			-- only outfit the creation-form groups: torso, legs, glasses
+			if (!lower:find("torso") and !lower:find("legs") and !lower:find("glasses")) then
+				return
+			end
+
+			for uniqueID, itemClass in pairs(ix.item.list) do
+				if (itemClass.isClothing and itemSets(itemClass, index, name, sub)) then
+					inventory:Add(uniqueID, 1, {equip = true})
+
+					break
+				end
+			end
+		end
+
+		-- deterministic order (legs, torso, glasses) so a failure in one
+		-- group can never abort the rest
+		local ordered = {}
+
 		for index, sub in pairs(groups) do
 			index = tonumber(index)
 			sub = tonumber(sub)
 
 			if (index and sub) then
-				local name = groupName(index)
-				local lower = name and name:lower() or ""
+				ordered[#ordered + 1] = {index = index, sub = sub}
+			end
+		end
 
-				-- only outfit the creation-form groups: torso, legs, glasses
-				if (lower:find("torso") or lower:find("legs") or lower:find("glasses")) then
-					for uniqueID, itemClass in pairs(ix.item.list) do
-						if (itemClass.isClothing and itemSets(itemClass, index, name, sub)) then
-							local item = inventory:Add(uniqueID, 1)
+		table.sort(ordered, function(a, b) return a.index < b.index end)
 
-							if (item) then
-								item:SetData("equip", true)
-							end
+		for _, entry in ipairs(ordered) do
+			local ok, err = pcall(outfit, entry.index, entry.sub)
 
-							break
-						end
-					end
-				end
+			if (!ok) then
+				ErrorNoHalt("[Clothing] creation outfit failed for bodygroup "
+					.. entry.index .. ": " .. tostring(err) .. "\n")
 			end
 		end
 
