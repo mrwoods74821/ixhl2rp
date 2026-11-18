@@ -539,7 +539,15 @@ if (SERVER) then
 			event = "hurtBlunt"
 		end
 
-		ix.thoughts.SendEvent(client, event, client:Health())
+		-- bleeding thoughts are always red (severity 0), regardless of current
+		-- health: blood loss is urgent. other hurts color by current health.
+		local severity = client:Health()
+
+		if (event == "hurtBleed") then
+			severity = 0
+		end
+
+		ix.thoughts.SendEvent(client, event, severity)
 	end
 
 	-- mental band change: send one phrase when the band actually shifts.
