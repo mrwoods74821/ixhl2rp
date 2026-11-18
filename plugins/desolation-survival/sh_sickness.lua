@@ -68,11 +68,11 @@ ix.config.Add("sicknessToxicAmount", 30, "Sickness added per toxic/radiation dam
 })
 
 -- prolonged cold
-ix.config.Add("sicknessColdTime", 60, "Seconds of continuous freezing before cold starts making you sick.", nil, {
+ix.config.Add("sicknessColdTime", 180, "Seconds of continuous freezing before cold starts making you sick.", nil, {
 	data = {min = 1, max = 600, decimals = 0},
 	category = "desolation"
 })
-ix.config.Add("sicknessColdRate", 1, "Sickness gained per second once cold exposure passes its safe time.", nil, {
+ix.config.Add("sicknessColdRate", 0.5, "Sickness gained per second once cold exposure passes its safe time.", nil, {
 	data = {min = 0, max = 10, decimals = 2},
 	category = "desolation"
 })

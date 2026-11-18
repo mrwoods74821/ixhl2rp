@@ -23,7 +23,7 @@ ix.config.Add("temperatureIndoorBonus", 15, "Equilibrium warmth bonus while shel
 	category = "survival"
 })
 
-ix.config.Add("temperatureOutdoorOffset", 45, "Equilibrium warmth penalty while standing outside.", nil, {
+ix.config.Add("temperatureOutdoorOffset", 38, "Equilibrium warmth penalty while standing outside.", nil, {
 	data = {min = 0, max = 100, decimals = 0},
 	category = "survival"
 })
