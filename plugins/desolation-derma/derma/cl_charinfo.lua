@@ -142,22 +142,24 @@ function PANEL:Init()
 		end
 	end
 
-	-- hover tooltip: mental state first, then each limb's condition
-	self.limbPanel:SetHelixTooltip(function(tooltip)
-		local title = tooltip:AddRow("title")
+	-- hover tooltip: mental state first, then each limb's condition.
+	-- the populate logic is shared so a Think hook can refresh the visible
+	-- rows in real-time (Helix builds tooltips once and never updates them).
+	local function PopulateStatus(collector)
+		local title = collector("title")
 		title:SetImportant()
 		title:SetText("STATUS")
 		title:SizeToContents()
 
 		-- mental state phrase, colored by the same green->red ramp as limbs
-		local mental = tooltip:AddRow("mental")
+		local mental = collector("mental")
 		mental:SetText(ix.survival.GetMentalState(LocalPlayer()))
 		mental:SetTextColor(ix.survival.GetMentalColor(LocalPlayer()))
 		mental:SizeToContents()
 
 		-- spacer row: DockMargin isn't counted by the tooltip's
 		-- SizeToContents, so a real (empty) row makes the gap count
-		local spacer = tooltip:AddRow("spacer")
+		local spacer = collector("spacer")
 		spacer:SetText("")
 		spacer:SetTall(ix.cw.S(8))
 
@@ -167,7 +169,7 @@ function PANEL:Init()
 
 		for _, hitGroup in ipairs(order) do
 			local health = ix.limb.GetHealth(hitGroup)
-			local row = tooltip:AddRow("limb" .. hitGroup)
+			local row = collector("limb" .. hitGroup)
 
 			-- while bleeding, the limb shows BLEEDING in red instead of its
 			-- condition word; once it stops, the condition word returns
@@ -184,10 +186,94 @@ function PANEL:Init()
 
 		-- bottom padding so the last limb (Right Leg) isn't clipped by the
 		-- tooltip's scissor rect
-		local bottom = tooltip:AddRow("bottomPad")
+		local bottom = collector("bottomPad")
 		bottom:SetText("")
 		bottom:SetTall(ix.cw.S(6))
+	end
+
+	self.limbPanel:SetHelixTooltip(function(tooltip)
+		PopulateStatus(function(id)
+			return tooltip:AddRow(id)
+		end)
 	end)
+
+	-- live refresh: Helix builds the tooltip once on hover and never updates
+	-- it, so limb/mental changes only show after re-hovering. find the open
+	-- tooltip each tick and rewrite its rows in place (no rebuild, no flicker).
+	local nextRefresh = 0
+
+	self.limbPanel.Think = function(panel)
+		if (CurTime() < nextRefresh) then
+			return
+		end
+
+		nextRefresh = CurTime() + 0.1
+
+		-- locate the visible tooltip built from this panel's callback
+		local tooltip
+		for _, v in ipairs(vgui.GetWorldPanel():GetChildren()) do
+			if (IsValid(v) and v.GetRow and v:GetRow("title") and v:GetRow("mental")
+				and v:GetRow("limb" .. HITGROUP_HEAD)) then
+				tooltip = v
+
+				break
+			end
+		end
+
+		if (!IsValid(tooltip)) then
+			return
+		end
+
+		-- capture the desired text/color/height per row via a lightweight
+		-- proxy, then apply only what changed to the real rows
+		local desired = {}
+
+		PopulateStatus(function(id)
+			local entry = {}
+			desired[id] = entry
+
+			return {
+				SetImportant = function() end,
+				SetText = function(_, text) entry.text = text end,
+				SetTextColor = function(_, color) entry.color = color end,
+				SetTall = function(_, tall) entry.tall = tall end,
+				SizeToContents = function() end
+			}
+		end)
+
+		local bChanged = false
+
+		for id, entry in pairs(desired) do
+			local row = tooltip:GetRow(id)
+
+			if (IsValid(row)) then
+				if (entry.text and row:GetText() != entry.text) then
+					row:SetText(entry.text)
+					row:SizeToContents()
+					bChanged = true
+				end
+
+				if (entry.color) then
+					local current = row:GetTextColor()
+
+					if (!current or current.r != entry.color.r or current.g != entry.color.g
+						or current.b != entry.color.b or current.a != entry.color.a) then
+						row:SetTextColor(entry.color)
+						bChanged = true
+					end
+				end
+
+				if (entry.tall and row:GetTall() != entry.tall) then
+					row:SetTall(entry.tall)
+					bChanged = true
+				end
+			end
+		end
+
+		if (bChanged) then
+			tooltip:SizeToContents()
+		end
+	end
 
 	self:BuildActs()
 	self:PositionPanels()
