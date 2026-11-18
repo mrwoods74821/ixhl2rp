@@ -157,6 +157,7 @@ if (SERVER) then
 	end
 
 	local cryingSounds = {}
+	local cryingNextLoop = {}
 
 	local function StopCrying(client)
 		local sound = cryingSounds[client]
@@ -165,6 +166,8 @@ if (SERVER) then
 			sound:Stop()
 			cryingSounds[client] = nil
 		end
+
+		cryingNextLoop[client] = nil
 	end
 
 	local function UpdateCrying(client, mentality, critical)
@@ -186,11 +189,11 @@ if (SERVER) then
 
 			local bFemale = ix.survival.IsFemale and ix.survival.IsFemale(client)
 			sound:PlayEx(0.5, bFemale and 130 or 100)
-			sound.ixNextLoop = now + cryingDuration
-		elseif (now >= (sound.ixNextLoop or 0)) then
+			cryingNextLoop[client] = now + cryingDuration
+		elseif (now >= (cryingNextLoop[client] or 0)) then
 			local bFemale = ix.survival.IsFemale and ix.survival.IsFemale(client)
 			sound:PlayEx(0.5, bFemale and 130 or 100)
-			sound.ixNextLoop = now + cryingDuration
+			cryingNextLoop[client] = now + cryingDuration
 		end
 	end
 
