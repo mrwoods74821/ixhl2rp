@@ -68,6 +68,46 @@ function ix.cw.GetMaxWeight(client)
 	return ix.config.Get("cwMaxWeight", 30)
 end
 
+-- ---------------------------------------------------------------------------
+-- Storage weight limits. Containers and bags get a max weight derived from
+-- their grid size (kg per cell); a transfer that would exceed it is vetoed
+-- server-side, and the storage UI shows a weight bar for the container side.
+-- ---------------------------------------------------------------------------
+ix.cw.storageWeightPerCell = ix.cw.storageWeightPerCell or 5
+
+-- max weight for a storage inventory: explicit vars.cwMaxWeight wins,
+-- otherwise grid area * kg-per-cell. returns nil for non-storage inventories
+-- (character inventories use GetMaxWeight instead).
+function ix.cw.GetStorageMaxWeight(inventory)
+	if (!inventory) then
+		return nil
+	end
+
+	local vars = inventory.vars
+
+	if (vars and isnumber(vars.cwMaxWeight)) then
+		return vars.cwMaxWeight
+	end
+
+	-- only storages: ix.inventory.New sets vars.isBag to the inventory type for
+	-- every typed inventory (bags use their uniqueID, containers "container:<model>").
+	-- character inventories are created with no type, so vars.isBag is absent.
+	local invType = vars and vars.isBag
+	local isStorage = isstring(invType) and (invType:sub(1, 10) == "container:" or ix.item.list[invType] != nil)
+
+	if (!isStorage) then
+		return nil
+	end
+
+	local w, h = inventory:GetSize()
+
+	if (!w or !h or w < 1 or h < 1) then
+		return nil
+	end
+
+	return w * h * ix.cw.storageWeightPerCell
+end
+
 if (SERVER) then
 	-- veto any transfer that would push the destination inventory over its
 	-- owner's max carry weight. fires for pickups, gives, and bag moves.
@@ -76,20 +116,29 @@ if (SERVER) then
 			return
 		end
 
+		-- moving within the same inventory doesn't change total weight
+		if (curInv and curInv:GetID() == targetInv:GetID()) then
+			return
+		end
+
+		local adding = ix.cw.GetItemWeight(item)
+		local current = ix.cw.GetInventoryWeight(targetInv)
+
+		-- storage weight limit (containers, bags): applies regardless of owner
+		local storageMax = ix.cw.GetStorageMaxWeight(targetInv)
+
+		if (storageMax and current + adding > storageMax) then
+			return false
+		end
+
+		-- character carry weight limit
 		local owner = targetInv:GetOwner()
 
 		if (!IsValid(owner) or !owner:GetCharacter()) then
 			return
 		end
 
-		-- moving within the same inventory doesn't change total weight
-		if (curInv and curInv:GetID() == targetInv:GetID()) then
-			return
-		end
-
 		local maxWeight = ix.cw.GetMaxWeight(owner)
-		local current = ix.cw.GetInventoryWeight(targetInv)
-		local adding = ix.cw.GetItemWeight(item)
 
 		if (current + adding > maxWeight) then
 			return false

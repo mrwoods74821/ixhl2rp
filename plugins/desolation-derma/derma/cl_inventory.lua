@@ -129,7 +129,9 @@ local function OpenItemMenu(icon, item, invID)
 end
 
 -- weight bar: bar.png stretched over a dark track, tinted green;
--- "current/max kg" centered in Times New Roman
+-- "current/max kg" centered in Times New Roman. defaults to the local
+-- character's carry weight; call SetInventory(inv, max) to show a storage's
+-- weight instead (the storage view uses this for the container side).
 local barMaterial = Material("desolation/gui/bar.png", "noclamp smooth")
 
 local PANEL = {}
@@ -140,10 +142,7 @@ function PANEL:Init()
 	self.track = self:Add("DPanel")
 	self.track:SetPos(1, 1)
 	self.track.Paint = function(track, w, h)
-		local character = LocalPlayer():GetCharacter()
-		local inventory = character and character:GetInventory()
-		local weight = ix.cw.GetInventoryWeight(inventory)
-		local maxWeight = ix.cw.GetMaxWeight(LocalPlayer())
+		local weight, maxWeight = self:GetWeightInfo()
 		local fraction = maxWeight > 0 and math.Clamp(weight / maxWeight, 0, 1) or 0
 
 		-- dark track
@@ -168,12 +167,26 @@ function PANEL:Init()
 	self.label:Dock(FILL)
 end
 
-function PANEL:Think()
+-- point the bar at a specific inventory with a fixed max (storage side).
+-- pass nil to fall back to the local character's carry weight.
+function PANEL:SetInventory(inventory, maxWeight)
+	self.ixTargetInventory = inventory
+	self.ixTargetMax = maxWeight
+end
+
+function PANEL:GetWeightInfo()
+	if (self.ixTargetInventory) then
+		return ix.cw.GetInventoryWeight(self.ixTargetInventory), self.ixTargetMax or 0
+	end
+
 	local character = LocalPlayer():GetCharacter()
 	local inventory = character and character:GetInventory()
-	local weight = ix.cw.GetInventoryWeight(inventory)
-	local maxWeight = ix.cw.GetMaxWeight(LocalPlayer())
 
+	return ix.cw.GetInventoryWeight(inventory), ix.cw.GetMaxWeight(LocalPlayer())
+end
+
+function PANEL:Think()
+	local weight, maxWeight = self:GetWeightInfo()
 	self.label:SetText(weight .. "/" .. maxWeight .. " kg")
 end
 

@@ -1,11 +1,29 @@
 -- desolation storage view, Clockwork layout: one centered frame, storage
 -- contents on the left, your inventory on the right, both as category
--- lists of item tiles. click a tile to move it across; right-click for
--- the item's functions. transfers go through helix's ixInventoryMove, so
--- fit, access and carry-weight checks stay server-side.
+-- lists of item tiles. click a tile to move it across, or drag it onto the
+-- other side; right-click for the item's functions. transfers go through
+-- helix's ixInventoryMove, so fit, access and carry-weight checks stay
+-- server-side.
+
+local RECEIVER_NAME = "ixStorageItem"
+
+-- item-move foley: 1-3 are .wav, 4-6 are .mp3 in the mounted content
+local MOVE_SOUNDS = {
+	"foley/inventory/inv_move1.wav",
+	"foley/inventory/inv_move2.wav",
+	"foley/inventory/inv_move3.wav",
+	"foley/inventory/inv_move4.mp3",
+	"foley/inventory/inv_move5.mp3",
+	"foley/inventory/inv_move6.mp3"
+}
+
+local function PlayMoveSound()
+	surface.PlaySound(MOVE_SOUNDS[math.random(#MOVE_SOUNDS)])
+end
 
 -- ---------------------------------------------------------------------------
--- item tile: grunge square, amber hover, click transfers, right-click menu
+-- item tile: grunge square, amber hover, click transfers, drag to other side,
+-- right-click menu
 -- ---------------------------------------------------------------------------
 local PANEL = {}
 
@@ -17,6 +35,41 @@ function PANEL:Init()
 
 	self.icon = self:Add("ixCWSpawnIcon")
 	self.icon:Dock(FILL)
+
+	-- drag source: the tile itself is droppable onto a storage side
+	self:Droppable(RECEIVER_NAME)
+end
+
+function PANEL:OnMousePressed(code)
+	if (code == MOUSE_LEFT and self:IsDraggable()) then
+		self:MouseCapture(true)
+		self:DragMousePress(code)
+		self.clickX, self.clickY = input.GetCursorPos()
+	elseif (code == MOUSE_RIGHT) then
+		self:OpenItemMenu()
+	end
+end
+
+function PANEL:OnMouseReleased(code)
+	local bDragging = dragndrop.IsDragging()
+
+	-- dropped outside a receiver: nothing to do (click handled below)
+	if (!dragndrop.m_ReceiverSlot or dragndrop.m_ReceiverSlot.Name != RECEIVER_NAME) then
+		self:OnDrop(bDragging)
+	end
+
+	self:DragMouseRelease(code)
+	self:SetZPos(99)
+	self:MouseCapture(false)
+
+	-- a press/release without a drag is a click: transfer the item
+	if (code == MOUSE_LEFT and !bDragging and self.DoClick) then
+		self:DoClick()
+	end
+end
+
+function PANEL:OnDrop(bDragging)
+	-- dropping on empty space does nothing; the item stays where it was
 end
 
 function PANEL:SetItem(item, invID, bFromStorage)
@@ -29,7 +82,16 @@ function PANEL:SetItem(item, invID, bFromStorage)
 		ix.hud.PopulateItemTooltip(tooltip, item)
 	end)
 
-	self.icon.DoClick = function()
+	-- the spawn icon fills the tile; route its clicks through the tile so
+	-- drag and click share one code path
+	self.icon.OnMousePressed = function(_, code)
+		self:OnMousePressed(code)
+	end
+	self.icon.OnMouseReleased = function(_, code)
+		self:OnMouseReleased(code)
+	end
+
+	self.DoClick = function()
 		local view = ix.gui.openedStorage
 
 		if (!IsValid(view)) then
@@ -41,10 +103,6 @@ function PANEL:SetItem(item, invID, bFromStorage)
 		else
 			view:TransferToStorage(item)
 		end
-	end
-
-	self.icon.DoRightClick = function()
-		self:OpenItemMenu()
 	end
 end
 
@@ -109,6 +167,21 @@ function PANEL:Paint(width, height)
 	ix.cw.bgSmallDark:Draw(0, 0, width, height, color_white)
 end
 
+-- framework net-handler contract: ixInventoryMove calls icon:Move(x, y,
+-- panel, true) on the tile. the category list has no grid positions, so
+-- just trigger a rebuild of the owning side to reflect the new state.
+function PANEL:Move(x, y, inventoryPanel, bNoSend)
+	local view = ix.gui.openedStorage
+
+	if (IsValid(view)) then
+		if (self.bFromStorage and IsValid(view.storageSide)) then
+			view.storageSide.ixLastSignature = nil
+		elseif (IsValid(view.localSide)) then
+			view.localSide.ixLastSignature = nil
+		end
+	end
+end
+
 function PANEL:PaintOver(width, height)
 	local item = self.itemTable
 
@@ -137,6 +210,46 @@ function PANEL:Init()
 	self.list:Dock(FILL)
 	self.list:SetPadding(ix.cw.S(8))
 	self.list:SetSpacing(ix.cw.S(4))
+
+	-- drop target: tiles dragged from the other side land here
+	self:Receiver(RECEIVER_NAME, self.ReceiveDrop)
+end
+
+-- a tile from the opposite side was dropped on this side: transfer it.
+-- dropping on the same side it came from is a no-op.
+function PANEL:ReceiveDrop(panels, bDropped, menuIndex, x, y)
+	local tile = panels[1]
+
+	if (!IsValid(tile)) then
+		return
+	end
+
+	if (!bDropped) then
+		return
+	end
+
+	local item = tile:GetItemTable()
+
+	if (!item) then
+		return
+	end
+
+	-- only accept tiles from the OTHER side
+	if (tile.bFromStorage == self.bFromStorage) then
+		return
+	end
+
+	local view = ix.gui.openedStorage
+
+	if (!IsValid(view)) then
+		return
+	end
+
+	if (self.bFromStorage) then
+		view:TransferToStorage(item)
+	else
+		view:TransferFromStorage(item)
+	end
 end
 
 -- bFromStorage: tiles take from the storage; otherwise they stow from
@@ -348,6 +461,14 @@ function PANEL:Init()
 	self:SetSizable(false)
 	self:SetDraggable(true)
 
+	-- style the frame title like the desolation form headers: Mailart face,
+	-- amber formColor (the default DFrame title is plain DermaDefault white)
+	if (IsValid(self.lblTitle)) then
+		self.lblTitle:SetFont("ixCWFormTitle")
+		self.lblTitle:SetTextColor(ix.cw.formColor)
+		self.lblTitle:SetExpensiveShadow(1, ix.cw.shadow)
+	end
+
 	-- translucent grunge background over the frame body
 	self.Paint = function(this, w, h)
 		ix.cw.bgTransparent:Draw(0, 0, w, h, color_white)
@@ -357,9 +478,13 @@ function PANEL:Init()
 		self:Close()
 	end
 
-	-- left: storage contents
+	-- left: storage contents (weight bar on top, same as the personal side)
 	self.storageSide = self:Add("ixStorageSide")
 	self.storageSide:SetPos(ix.cw.S(4), ix.cw.S(28))
+
+	self.storageWeightBar = self.storageSide:Add("ixCWInventoryWeight")
+	self.storageWeightBar:Dock(TOP)
+	self.storageWeightBar:DockMargin(ix.cw.S(8), 0, ix.cw.S(8), 0)
 
 	self.storageMoney = self.storageSide:Add("ixStorageMoneyBar")
 	self.storageMoney:SetVisible(false)
@@ -413,6 +538,13 @@ end
 
 function PANEL:SetStorageTitle(title)
 	self:SetTitle(title)
+
+	-- SetTitle can resize/reset the label; re-apply the desolation styling
+	if (IsValid(self.lblTitle)) then
+		self.lblTitle:SetFont("ixCWFormTitle")
+		self.lblTitle:SetTextColor(ix.cw.formColor)
+		self.lblTitle:SetExpensiveShadow(1, ix.cw.shadow)
+	end
 end
 
 function PANEL:SetStorageInventory(inventory)
@@ -421,6 +553,16 @@ function PANEL:SetStorageInventory(inventory)
 	self.storageSide:Setup(function()
 		return ix.item.inventories[self.storageID]
 	end, true)
+
+	-- point the storage weight bar at this inventory with its max weight
+	local maxWeight = ix.cw.GetStorageMaxWeight(inventory)
+
+	if (maxWeight) then
+		self.storageWeightBar:SetInventory(inventory, maxWeight)
+		self.storageWeightBar:SetVisible(true)
+	else
+		self.storageWeightBar:SetVisible(false)
+	end
 
 	-- framework net handlers address the storage panel as ix.gui["inv" .. id]
 	ix.gui["inv" .. inventory:GetID()] = self.storageSide
@@ -458,16 +600,32 @@ function PANEL:TransferFromStorage(item)
 		return
 	end
 
+	-- resolve the item's true grid position from the inventory slots; the
+	-- client item instance may carry stale gridX/gridY after a sync
+	local storageInv = ix.item.inventories[self.storageID]
+	local oldX, oldY = item.gridX or 1, item.gridY or 1
+
+	if (storageInv) then
+		for x, column in pairs(storageInv.slots or {}) do
+			for y, slotItem in pairs(column) do
+				if (istable(slotItem) and slotItem.id == item.id) then
+					oldX, oldY = x, y
+					break
+				end
+			end
+		end
+	end
+
 	net.Start("ixInventoryMove")
-		net.WriteUInt(item.gridX or 1, 6)
-		net.WriteUInt(item.gridY or 1, 6)
+		net.WriteUInt(oldX, 6)
+		net.WriteUInt(oldY, 6)
 		net.WriteUInt(1, 6)
 		net.WriteUInt(1, 6)
 		net.WriteUInt(self.storageID, 32)
 		net.WriteUInt(localInv:GetID(), 32)
 	net.SendToServer()
 
-	surface.PlaySound("buttons/button14.wav")
+	PlayMoveSound()
 end
 
 -- click-to-stow: your inventory -> storage, first free slot
@@ -479,16 +637,28 @@ function PANEL:TransferToStorage(item)
 		return
 	end
 
+	-- resolve the item's true grid position from the inventory slots
+	local oldX, oldY = item.gridX or 1, item.gridY or 1
+
+	for x, column in pairs(localInv.slots or {}) do
+		for y, slotItem in pairs(column) do
+			if (istable(slotItem) and slotItem.id == item.id) then
+				oldX, oldY = x, y
+				break
+			end
+		end
+	end
+
 	net.Start("ixInventoryMove")
-		net.WriteUInt(item.gridX or 1, 6)
-		net.WriteUInt(item.gridY or 1, 6)
+		net.WriteUInt(oldX, 6)
+		net.WriteUInt(oldY, 6)
 		net.WriteUInt(1, 6)
 		net.WriteUInt(1, 6)
 		net.WriteUInt(localInv:GetID(), 32)
 		net.WriteUInt(self.storageID, 32)
 	net.SendToServer()
 
-	surface.PlaySound("buttons/button14.wav")
+	PlayMoveSound()
 end
 
 function PANEL:Close()
