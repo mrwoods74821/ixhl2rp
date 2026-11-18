@@ -245,6 +245,38 @@ if (SERVER) then
 	end
 
 	-- -----------------------------------------------------------------------
+	-- death reset: dying clears all survival statuses back to a fresh start.
+	-- hunger 70, thirst 60, fatigue 80, mentality 100. (limb damage and
+	-- bleeding are reset separately by the limbs plugin on death.)
+	-- -----------------------------------------------------------------------
+	hook.Add("PlayerDeath", "ixSurvivalDeathReset", function(client)
+		local character = client:GetCharacter()
+
+		if (!character) then
+			return
+		end
+
+		if (character.SetHunger) then
+			character:SetHunger(70)
+		end
+
+		if (character.SetThirst) then
+			character:SetThirst(60)
+		end
+
+		if (character.SetFatigue) then
+			character:SetFatigue(80)
+		end
+
+		if (character.SetMentality) then
+			character:SetMentality(100)
+		end
+
+		-- clear loneliness tracking so the grace period starts fresh
+		client.ixAloneSince = nil
+	end)
+
+	-- -----------------------------------------------------------------------
 	-- drain loop: needs fall over time; fully depleted needs damage health
 	-- -----------------------------------------------------------------------
 	timer.Create("ixSurvivalDrain", 1, 0, function()
