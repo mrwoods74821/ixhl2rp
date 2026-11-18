@@ -10,6 +10,9 @@ ix.config.Add("clothingSystem", true, "Whether or not the clothing system is act
 
 ix.clothing = ix.clothing or {}
 
+-- poor eyesight: glasses-wearers get a blurry screen without eyewear (client)
+ix.util.Include("cl_eyesight.lua")
+
 if (SERVER) then
 	-- gather every equipped clothing item in the character's inventory,
 	-- sorted deterministically (slot then uniqueID) so layering is stable.
