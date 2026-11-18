@@ -122,7 +122,22 @@ function ITEM:Equip(client)
 	end
 end
 
+-- torso and legs must stay worn at all times: you can swap them for other
+-- clothing, but never take them off entirely.
+local alwaysWorn = {
+	torso = true,
+	legs = true
+}
+
 function ITEM:Unequip(client)
+	if (alwaysWorn[self.slot]) then
+		if (IsValid(client)) then
+			client:Notify("You cannot be naked.")
+		end
+
+		return
+	end
+
 	self:SetData("equip", false)
 	ix.clothing.Reapply(client)
 
@@ -191,6 +206,18 @@ end
 -- dropping a worn item unequips it first
 ITEM:Hook("drop", function(item)
 	if (item:GetData("equip")) then
+		-- torso/legs stay worn: refuse the drop outright
+		if (alwaysWorn[item.slot]) then
+			local character = ix.char.loaded[item.owner]
+			local client = character and character:GetPlayer() or item:GetOwner()
+
+			if (IsValid(client)) then
+				client:Notify("You cannot be naked.")
+			end
+
+			return false
+		end
+
 		local character = ix.char.loaded[item.owner]
 		local client = character and character:GetPlayer() or item:GetOwner()
 
