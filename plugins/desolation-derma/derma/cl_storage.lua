@@ -129,6 +129,10 @@ PANEL = {}
 function PANEL:Init()
 	self:SetPaintBackground(false)
 
+	-- marker so the menu's ixCWInventoryRebuild hook skips this panel
+	-- (it polls its own signature below)
+	self.ixStorageSide = true
+
 	self.list = self:Add("ixCWPanelList")
 	self.list:Dock(FILL)
 	self.list:SetPadding(ix.cw.S(8))
@@ -140,10 +144,47 @@ end
 function PANEL:Setup(getInventory, bFromStorage)
 	self.getInventory = getInventory
 	self.bFromStorage = bFromStorage
-	self:Rebuild()
+
+	-- the side is created at DFrame's default size and only gets its real
+	-- dimensions in the view's PerformLayout. building the category list
+	-- before then leaves every form at the 64x24 default (clipped icons and
+	-- text). defer the first rebuild until the panel has a real width.
+	self.ixNeedsRebuild = true
+end
+
+function PANEL:Think()
+	if (self.ixNeedsRebuild and self:GetWide() > 100) then
+		self.ixNeedsRebuild = nil
+		self.ixLastSignature = nil
+		self:Rebuild()
+	end
+
+	local inventory = self.getInventory and self.getInventory()
+
+	if (!inventory) then
+		return
+	end
+
+	local count, idSum = 0, 0
+
+	for _, item in pairs(inventory:GetItems()) do
+		count = count + 1
+		idSum = idSum + (item.id or 0)
+	end
+
+	local signature = count .. ":" .. idSum
+
+	if (self.ixLastSignature != signature) then
+		self.ixLastSignature = signature
+		self:Rebuild()
+	end
 end
 
 function PANEL:Rebuild()
+	-- Clear() marks children for deletion at end of frame; adding new forms
+	-- in the same frame leaves them unlaid (64x24). defer the build one frame
+	-- so the canvas relayouts cleanly between clear and add. a generation
+	-- counter drops stale timers when rebuilds queue up (items syncing in).
 	self.list:Clear()
 	self.panels = {}
 
@@ -154,7 +195,19 @@ function PANEL:Rebuild()
 	end
 
 	self.invID = inventory:GetID()
+	self.ixBuildGen = (self.ixBuildGen or 0) + 1
+	local gen = self.ixBuildGen
 
+	timer.Simple(0, function()
+		if (!IsValid(self) or !IsValid(self.list) or self.ixBuildGen != gen) then
+			return
+		end
+
+		self:BuildForms(inventory)
+	end)
+end
+
+function PANEL:BuildForms(inventory)
 	local categories = {}
 
 	for _, item in pairs(inventory:GetItems()) do
@@ -201,30 +254,6 @@ function PANEL:Rebuild()
 	end
 
 	self.list:InvalidateLayout(true)
-end
-
--- signature polling catches every add/remove/transfer without touching
--- the framework's net handlers
-function PANEL:Think()
-	local inventory = self.getInventory and self.getInventory()
-
-	if (!inventory) then
-		return
-	end
-
-	local count, idSum = 0, 0
-
-	for _, item in pairs(inventory:GetItems()) do
-		count = count + 1
-		idSum = idSum + (item.id or 0)
-	end
-
-	local signature = count .. ":" .. idSum
-
-	if (self.ixLastSignature != signature) then
-		self.ixLastSignature = signature
-		self:Rebuild()
-	end
 end
 
 -- framework net-handler contract: ixInventorySet/Move/Remove address

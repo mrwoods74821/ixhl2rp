@@ -412,6 +412,12 @@ hook.Add("Think", "ixCWInventoryRebuild", function()
 		return
 	end
 
+	-- the storage view's personal side polls its own signature; skip it so
+	-- the two rebuild loops don't fight over ixLastSignature
+	if (panel.ixStorageSide) then
+		return
+	end
+
 	local character = LocalPlayer():GetCharacter()
 
 	if (!character) then
