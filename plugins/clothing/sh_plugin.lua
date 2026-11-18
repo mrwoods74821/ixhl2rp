@@ -96,8 +96,57 @@ if (SERVER) then
 		client:SetSkin(character:GetData("skin", 0))
 		client:ResetBodygroups()
 
-		for index, value in pairs(character:GetData("groups", {})) do
-			client:SetBodygroup(index, value)
+		-- baseline creation groups, EXCEPT groups managed by clothing: those
+		-- start at 0 so unequipping an item actually removes its look (e.g.
+		-- taking glasses off clears the glasses bodygroup). equipped items
+		-- re-apply their own values in the layering pass below.
+		local managed = {}
+
+		local function markManaged(map)
+			if (!istable(map)) then
+				return
+			end
+
+			for key, _ in pairs(map) do
+				managed[ix.clothing.ResolveBodygroup(client, key)] = true
+			end
+		end
+
+		-- every clothing item in the inventory manages its groups, equipped
+		-- or not: an unequipped beanie must not leave the creation baseline
+		-- fighting the equipped hat over the same group
+		local inventory = character:GetInventory()
+
+		if (inventory) then
+			for item in inventory:Iter() do
+				if (item.isClothing) then
+					markManaged(item.bodyGroups)
+
+					if (isfunction(item.GetBodyGroups)) then
+						markManaged(item:GetBodyGroups(client))
+					end
+				end
+			end
+		end
+
+		local groups = character:GetData("groups", {})
+
+		for index, value in pairs(groups) do
+			local idx = tonumber(index)
+
+			if (idx) then
+				local name = client:GetBodygroupName(idx)
+
+				-- the eyes group is always clothing-managed for characters
+				-- who need glasses, even with no eyewear in the inventory
+				if (name and name:lower():find("glasses")) then
+					managed[idx] = true
+				end
+
+				if (!managed[idx]) then
+					client:SetBodygroup(idx, tonumber(value) or 0)
+				end
+			end
 		end
 
 		-- clear any clothing submaterials before re-layering
