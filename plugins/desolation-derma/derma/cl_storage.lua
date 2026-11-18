@@ -348,9 +348,9 @@ function PANEL:Init()
 	self:SetSizable(false)
 	self:SetDraggable(true)
 
-	-- grunge background over the frame body
+	-- translucent grunge background over the frame body
 	self.Paint = function(this, w, h)
-		ix.cw.bgLarge:Draw(0, 0, w, h, color_white)
+		ix.cw.bgTransparent:Draw(0, 0, w, h, color_white)
 	end
 
 	self.btnClose.DoClick = function()
