@@ -106,16 +106,42 @@ function ITEM:GetSlotConflict(client)
 	return nil
 end
 
--- clothing rustle: random jacket foley on equip/unequip
+-- clothing sounds by slot: jacket foley for torso/legs, a small click for
+-- glasses, inventory rustles for headwear and gloves. anything else falls
+-- back to the jacket foley.
 local clothingSounds = {
-	"foley/inventory/choreo_foley_jacket1.wav",
-	"foley/inventory/choreo_foley_jacket2.wav",
-	"foley/inventory/choreo_foley_jacket3.wav"
+	torso = {
+		"foley/inventory/choreo_foley_jacket1.wav",
+		"foley/inventory/choreo_foley_jacket2.wav",
+		"foley/inventory/choreo_foley_jacket3.wav"
+	},
+	legs = {
+		"foley/inventory/choreo_foley_jacket1.wav",
+		"foley/inventory/choreo_foley_jacket2.wav",
+		"foley/inventory/choreo_foley_jacket3.wav"
+	},
+	eyes = {
+		"foley/inventory/inv_move5.mp3"
+	},
+	head = {
+		"foley/inventory/inv_move4.mp3",
+		"foley/inventory/inv_move2.wav",
+		"foley/inventory/inv_move3.wav"
+	},
+	hands = {
+		"foley/inventory/inv_move4.mp3",
+		"foley/inventory/inv_move2.wav",
+		"foley/inventory/inv_move3.wav"
+	}
 }
 
-local function PlayClothingSound(client)
+local defaultSounds = clothingSounds.torso
+
+local function PlayClothingSound(client, slot)
 	if (IsValid(client)) then
-		client:EmitSound(clothingSounds[math.random(#clothingSounds)], 75, 100, 0.5)
+		local sounds = clothingSounds[slot] or defaultSounds
+
+		client:EmitSound(sounds[math.random(#sounds)], 75, 100, 0.5)
 	end
 end
 
@@ -129,7 +155,7 @@ function ITEM:Equip(client)
 
 	self:SetData("equip", true)
 	ix.clothing.Reapply(client)
-	PlayClothingSound(client)
+	PlayClothingSound(client, self.slot)
 
 	if (isfunction(self.OnEquipped)) then
 		self:OnEquipped(client)
@@ -154,7 +180,7 @@ function ITEM:Unequip(client)
 
 	self:SetData("equip", false)
 	ix.clothing.Reapply(client)
-	PlayClothingSound(client)
+	PlayClothingSound(client, self.slot)
 
 	if (isfunction(self.OnUnequipped)) then
 		self:OnUnequipped(client)
