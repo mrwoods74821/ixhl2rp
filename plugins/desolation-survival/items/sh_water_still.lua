@@ -4,6 +4,9 @@ ITEM.skin = 0
 ITEM.description = "A blue aluminium can of plain water."
 ITEM.category = "Consumables"
 ITEM.base = "base_consumable"
+
+-- clean/sealed product: never causes consume sickness
+ITEM.safe = true
 ITEM.junk = "junk_water_can_still"
 ITEM.portions = 2
 ITEM.price = 8

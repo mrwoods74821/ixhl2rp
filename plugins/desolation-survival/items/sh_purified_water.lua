@@ -3,6 +3,9 @@ ITEM.model = Model("models/props_junk/garbage_plasticbottle003a.mdl")
 ITEM.description = "A plastic bottle of purified drinking water."
 ITEM.category = "Consumables"
 ITEM.base = "base_consumable"
+
+-- clean/sealed product: never causes consume sickness
+ITEM.safe = true
 ITEM.junk = "junk_water_bottle"
 ITEM.portions = 3
 ITEM.price = 10

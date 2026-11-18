@@ -3,6 +3,9 @@ ITEM.model = Model("models/props_junk/garbage_bag001a.mdl")
 ITEM.description = "A sealed bag of nutrient supplements."
 ITEM.category = "Consumables"
 ITEM.base = "base_consumable"
+
+-- clean/sealed product: never causes consume sickness
+ITEM.safe = true
 ITEM.junk = "junk_paper_bag"
 ITEM.portions = 4
 ITEM.price = 25

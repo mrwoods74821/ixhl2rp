@@ -39,6 +39,19 @@ ITEM.stamina = 0
 -- total portions the item splits into (1 = consumed in one go)
 ITEM.portions = 1
 
+-- safe items (clean water, soda, supplements) never cause consume sickness
+ITEM.safe = false
+
+-- eating/drinking sickness chance (clean water/soda/supplements are exempt)
+ix.config.Add("sicknessConsumeChance", 0.03, "Per-portion chance of sickness from eating/drinking unsafe items.", nil, {
+	data = {min = 0, max = 1, decimals = 3},
+	category = "desolation"
+})
+ix.config.Add("sicknessConsumeAmount", 15, "Sickness added when unsafe food/drink makes you sick.", nil, {
+	data = {min = 0, max = 100, decimals = 0},
+	category = "desolation"
+})
+
 -- optional model stages: list of {fraction, model} in descending order.
 -- the item displays the first stage whose fraction >= remaining/total.
 -- example (4 portions): {{1, full}, {0.5, half}, {0.25, quarter}}
@@ -136,6 +149,17 @@ function ITEM:ConsumePortions(client, amount)
 
 	if (self.stamina and self.stamina != 0) then
 		client:RestoreStamina(self.stamina * fraction)
+	end
+
+	-- eating/drinking carries a small chance of sickness from questionable
+	-- food/water. clean water, soda and supplements are safe (ITEM.safe = true).
+	if (!self.safe and ix.sickness and ix.sickness.Add
+		and ix.config.Get("sicknessSystem", true)
+		and ((self.hunger and self.hunger > 0) or (self.thirst and self.thirst > 0))) then
+		if (math.Rand(0, 1) < ix.config.Get("sicknessConsumeChance", 0.03)) then
+			ix.sickness.Add(client, ix.config.Get("sicknessConsumeAmount", 15))
+			client:Notify("That didn't sit right. You feel a little sick.")
+		end
 	end
 
 	-- eating/drinking lifts your spirits: mentality restored proportional

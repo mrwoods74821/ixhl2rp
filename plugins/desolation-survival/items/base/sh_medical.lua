@@ -89,9 +89,27 @@ function ITEM:UseDoses(client, amount)
 		ix.mentality.Adjust(client, self.mentality * fraction)
 	end
 
+	-- sickness treatment (e.g. antibiotics): remove sickness proportional to
+	-- the doses taken, and clear any infected limbs.
+	if (self.sicknessCure and self.sicknessCure != 0 and ix.sickness) then
+		local character = client:GetCharacter()
+
+		if (character) then
+			local cure = self.sicknessCure * fraction
+			character:SetSick(math.Clamp((character:GetSick() or 0) - cure, 0, 100))
+		end
+
+		if (ix.limb and ix.limb.GetInfectedLimbs and ix.limb.RemoveCondition) then
+			for _, hitGroup in ipairs(ix.limb.GetInfectedLimbs(client)) do
+				ix.limb.RemoveCondition(client, hitGroup, "infected")
+			end
+		end
+	end
+
 	-- pills count toward an overdose: too many doses in a short window
-	-- makes you sick and hits your mentality hard
-	if (self.isPill and ix.sickness and ix.sickness.RecordPillDose) then
+	-- makes you sick and hits your mentality hard. sickness-curing pills
+	-- (antibiotics) are exempt so treating illness doesn't poison you.
+	if (self.isPill and !self.sicknessCure and ix.sickness and ix.sickness.RecordPillDose) then
 		ix.sickness.RecordPillDose(client, amount)
 	end
 
