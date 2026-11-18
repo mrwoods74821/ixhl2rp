@@ -236,7 +236,7 @@ function PANEL:Init()
 	self.confirmPanel = vgui.Create("DPanel", self)
 	self.confirmPanel:SetPaintBackground(false)
 	self.confirmPanel:SetVisible(false)
-	self.confirmPanel:SetSize(ix.cw.S(400), ix.cw.S(160))
+	self.confirmPanel:SetSize(ix.cw.S(400), ix.cw.S(220))
 
 	self.confirmTitle = self.confirmPanel:Add("DLabel")
 	self.confirmTitle:SetFont("ixCWMenuSmall")
@@ -363,6 +363,20 @@ end
 function PANEL:AskDelete(card)
 	self.deletingCharacter = card.character
 	self.confirmPanel:SetVisible(true)
+
+	-- measure the actual content height (title + wrapped text + button row
+	-- with dock margins) so the Yes/No buttons are never clipped, regardless
+	-- of resolution or how many lines the confirmation text wraps to
+	self.confirmPanel:InvalidateLayout(true)
+
+	local contentTall = 0
+
+	for _, child in ipairs(self.confirmPanel:GetChildren()) do
+		local _, top, _, bottom = child:GetDockMargin()
+		contentTall = contentTall + child:GetTall() + top + bottom
+	end
+
+	self.confirmPanel:SetTall(math.max(contentTall + ix.cw.S(8), ix.cw.S(220)))
 	self.confirmPanel:Center()
 	self:SetNavigationVisible(false)
 end
