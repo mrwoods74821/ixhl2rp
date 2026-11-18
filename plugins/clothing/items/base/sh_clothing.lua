@@ -106,6 +106,19 @@ function ITEM:GetSlotConflict(client)
 	return nil
 end
 
+-- clothing rustle: random jacket foley on equip/unequip
+local clothingSounds = {
+	"foley/inventory/choreo_foley_jacket1.wav",
+	"foley/inventory/choreo_foley_jacket2.wav",
+	"foley/inventory/choreo_foley_jacket3.wav"
+}
+
+local function PlayClothingSound(client)
+	if (IsValid(client)) then
+		client:EmitSound(clothingSounds[math.random(#clothingSounds)], 75, 100, 0.5)
+	end
+end
+
 function ITEM:Equip(client)
 	-- one item per slot: unequip whatever currently occupies this slot
 	local conflict = self:GetSlotConflict(client)
@@ -116,6 +129,7 @@ function ITEM:Equip(client)
 
 	self:SetData("equip", true)
 	ix.clothing.Reapply(client)
+	PlayClothingSound(client)
 
 	if (isfunction(self.OnEquipped)) then
 		self:OnEquipped(client)
@@ -140,6 +154,7 @@ function ITEM:Unequip(client)
 
 	self:SetData("equip", false)
 	ix.clothing.Reapply(client)
+	PlayClothingSound(client)
 
 	if (isfunction(self.OnUnequipped)) then
 		self:OnUnequipped(client)
