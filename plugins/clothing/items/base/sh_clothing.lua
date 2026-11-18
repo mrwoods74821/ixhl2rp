@@ -1,0 +1,160 @@
+ITEM.name = "Clothing"
+ITEM.description = "A piece of clothing."
+ITEM.category = "Clothing"
+ITEM.model = "models/props_c17/suitcase001a.mdl"
+ITEM.width = 1
+ITEM.height = 1
+
+-- marks items built on this base so the plugin can find them in inventories
+ITEM.isClothing = true
+
+-- one item per slot can be worn at a time (e.g. "head", "torso", "legs").
+-- items sharing a slot replace each other; different slots layer together.
+ITEM.slot = "clothing"
+
+-- appearance changes applied while worn. all optional; combine freely.
+--   bodyGroups: map of bodygroup name (or index) -> value
+--   replacement: full model swap (a model path string)
+--   skin: skin index to apply
+--   subMaterials: map of material index (1-based) -> material path
+ITEM.bodyGroups = nil
+ITEM.replacement = nil
+ITEM.skin = nil
+ITEM.subMaterials = nil
+
+-- inventory icon: green square while equipped
+if (CLIENT) then
+	function ITEM:PaintOver(item, w, h)
+		if (item:GetData("equip")) then
+			surface.SetDrawColor(110, 255, 110, 100)
+			surface.DrawRect(w - 14, h - 14, 8, 8)
+		end
+	end
+end
+
+-- is another item already worn in this item's slot? returns that item or nil.
+function ITEM:GetSlotConflict(client)
+	local character = client:GetCharacter()
+
+	if (!character or !character:GetInventory()) then
+		return nil
+	end
+
+	for other, _ in character:GetInventory():Iter() do
+		if (other.id != self.id and other.isClothing and other:GetData("equip") == true
+			and (other.slot or "clothing") == (self.slot or "clothing")) then
+			return other
+		end
+	end
+
+	return nil
+end
+
+function ITEM:Equip(client)
+	-- one item per slot: unequip whatever currently occupies this slot
+	local conflict = self:GetSlotConflict(client)
+
+	if (conflict) then
+		conflict:SetData("equip", false)
+	end
+
+	self:SetData("equip", true)
+	ix.clothing.Reapply(client)
+
+	if (isfunction(self.OnEquipped)) then
+		self:OnEquipped(client)
+	end
+end
+
+function ITEM:Unequip(client)
+	self:SetData("equip", false)
+	ix.clothing.Reapply(client)
+
+	if (isfunction(self.OnUnequipped)) then
+		self:OnUnequipped(client)
+	end
+end
+
+-- optional per-item overrides
+function ITEM:OnEquipped(client)
+end
+
+function ITEM:OnUnequipped(client)
+end
+
+function ITEM:CanEquipClothing(client)
+	return true
+end
+
+ITEM.functions.Equip = {
+	name = "equip",
+	tip = "equipTip",
+	icon = "icon16/tick.png",
+	OnRun = function(item)
+		local client = item.player
+
+		item:Equip(client)
+
+		return false
+	end,
+	OnCanRun = function(item)
+		local client = item.player
+
+		return !IsValid(item.entity) and IsValid(client) and item:GetData("equip") != true
+			and item:CanEquipClothing(client)
+			and hook.Run("CanPlayerEquipItem", client, item) != false
+	end
+}
+
+ITEM.functions.Unequip = {
+	name = "unequip",
+	tip = "unequipTip",
+	icon = "icon16/cross.png",
+	OnRun = function(item)
+		item:Unequip(item.player)
+
+		return false
+	end,
+	OnCanRun = function(item)
+		local client = item.player
+
+		return !IsValid(item.entity) and IsValid(client) and item:GetData("equip") == true
+			and hook.Run("CanPlayerUnequipItem", client, item) != false
+	end
+}
+
+-- worn clothing can't be moved to another inventory until unequipped
+function ITEM:CanTransfer(oldInventory, newInventory)
+	if (newInventory and self:GetData("equip")) then
+		return false
+	end
+
+	return true
+end
+
+-- dropping a worn item unequips it first
+ITEM:Hook("drop", function(item)
+	if (item:GetData("equip")) then
+		local character = ix.char.loaded[item.owner]
+		local client = character and character:GetPlayer() or item:GetOwner()
+
+		if (IsValid(client)) then
+			item:Unequip(client)
+		else
+			item:SetData("equip", false)
+		end
+	end
+end)
+
+-- removed from the inventory entirely (deleted/traded): make sure it's off
+function ITEM:OnRemoved()
+	if (self.invID != 0 and self:GetData("equip")) then
+		local client = self:GetOwner()
+
+		if (IsValid(client)) then
+			self:Unequip(client)
+		else
+			self:SetData("equip", false)
+		end
+	end
+end
