@@ -18,7 +18,7 @@ ix.config.Add("temperatureDriftRate", 1.5, "Warmth points gained/lost per minute
 	category = "survival"
 })
 
-ix.config.Add("temperatureIndoorBonus", 15, "Equilibrium warmth bonus while sheltered indoors (keeps you out of the cold band).", nil, {
+ix.config.Add("temperatureIndoorBonus", 0, "Equilibrium warmth bonus while sheltered indoors (shelter blocks the outdoor penalty; it adds no heat of its own).", nil, {
 	data = {min = 0, max = 50, decimals = 0},
 	category = "survival"
 })
@@ -230,10 +230,11 @@ if (SERVER) then
 		local equilibrium = 50 + insulation + ix.temperature.GetActivityBonus(client)
 
 		if (bOutdoors) then
-			equilibrium = equilibrium - ix.config.Get("temperatureOutdoorOffset", 45)
+			equilibrium = equilibrium - ix.config.Get("temperatureOutdoorOffset", 38)
 		else
-			-- shelter keeps you warm enough on its own; a fire adds more
-			equilibrium = equilibrium + ix.config.Get("temperatureIndoorBonus", 15)
+			-- shelter blocks the outdoor penalty; it adds no heat of its
+			-- own. a fire adds warmth on top.
+			equilibrium = equilibrium + ix.config.Get("temperatureIndoorBonus", 0)
 
 			if (ix.temperature.NearFire(client)) then
 				equilibrium = equilibrium + ix.config.Get("temperatureFireBonus", 35)
