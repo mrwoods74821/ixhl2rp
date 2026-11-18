@@ -99,6 +99,13 @@ hook.Add("PopulateHelpMenu", "ixItemSpawner", function(tabs)
 		-- category list (same pattern the framework's help categories use)
 		container:DisableScrolling()
 
+		-- search bar: filters items by name or uniqueID as you type
+		local searchEntry = vgui.Create("ixIconTextEntry", container)
+		searchEntry:Dock(TOP)
+		searchEntry:DockMargin(0, 0, 0, ix.cw.S(4))
+		searchEntry:SetEnterAllowed(false)
+		searchEntry:SetPlaceholderText("Search items...")
+
 		local panelList = vgui.Create("ixCWPanelList", container)
 		panelList:Dock(FILL)
 		panelList:SetPadding(ix.cw.S(8))
@@ -122,6 +129,9 @@ hook.Add("PopulateHelpMenu", "ixItemSpawner", function(tabs)
 
 		table.sort(names)
 
+		-- build all category forms once; search toggles icon visibility
+		local forms = {}
+
 		for _, name in ipairs(names) do
 			local items = categories[name]
 
@@ -139,14 +149,46 @@ hook.Add("PopulateHelpMenu", "ixItemSpawner", function(tabs)
 			flow:SetSpacing(ix.cw.S(4))
 			flow:SetPaintBackground(false)
 
+			local rows = {}
+
 			for _, itemTable in ipairs(items) do
 				local row = vgui.Create("ixItemSpawnerItem", flow)
 				row:SetItem(itemTable)
 				flow:AddItem(row)
+
+				rows[#rows + 1] = {panel = row, itemTable = itemTable}
 			end
 
 			form:AddItem(flow)
 			panelList:AddItem(form)
+
+			forms[#forms + 1] = {form = form, flow = flow, rows = rows, categoryName = name}
+		end
+
+		searchEntry.OnChange = function(entry)
+			local query = entry:GetValue():lower():Trim()
+
+			for _, entry2 in ipairs(forms) do
+				local visibleCount = 0
+
+				for _, row in ipairs(entry2.rows) do
+					local itemTable = row.itemTable
+					local bMatch = query == ""
+						or itemTable:GetName():lower():find(query, 1, true)
+						or itemTable.uniqueID:lower():find(query, 1, true)
+
+					row.panel:SetVisible(bMatch)
+
+					if (bMatch) then
+						visibleCount = visibleCount + 1
+					end
+				end
+
+				entry2.form:SetVisible(visibleCount > 0)
+				entry2.flow:InvalidateLayout(true)
+			end
+
+			panelList:InvalidateLayout(true)
 		end
 
 		panelList:InvalidateLayout(true)
