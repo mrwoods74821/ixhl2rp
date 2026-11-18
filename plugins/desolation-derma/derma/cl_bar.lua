@@ -20,6 +20,12 @@ local SCREEN_DAMAGE = Material("desolation/hud/screendamage.png", "smooth")
 local VIGNETTE = Material("desolation/hud/vignette.png", "smooth")
 local VIGNETTE_MAX_ALPHA = 255 -- permanent overlay; crossfades with screendamage
 
+-- bleeding overlay: visible only while bleeding; starts faint and grows
+-- more visible as health drops, using the same health ramp as screendamage
+local BLEED_OVERLAY = Material("effects/bleed_overlay", "smooth")
+local BLEED_MIN_ALPHA = 40 -- faint tint the moment bleeding starts
+local BLEED_MAX_ALPHA = 200 -- near-death intensity
+
 local ICONS = {
 	health = Material("desolation/hud/health.png", "smooth"),
 	stm = Material("desolation/hud/stamina.png", "smooth"),
@@ -50,6 +56,7 @@ function PANEL:Init()
 	self.bars = {}
 	self.padding = 8
 	self.damageFraction = 0
+	self.bleedFraction = 0
 
 	-- survival need alerts (threshold-triggered icons, no progress bar)
 	self.alerts = {}
@@ -83,6 +90,31 @@ function PANEL:Init()
 		surface.DrawTexturedRect(0, 0, width, height)
 	end
 
+	-- bleeding overlay layer: draws on top of the damage overlay, behind
+	-- the icons. eased in/out by bleedFraction (set in Think).
+	self.bleed = self:Add("DPanel")
+	self.bleed:SetSize(ScrW(), ScrH())
+	self.bleed:SetPos(0, 0)
+	self.bleed.Paint = function(this, width, height)
+		local fraction = self.bleedFraction
+
+		if (fraction <= 0) then
+			return
+		end
+
+		-- faint while healthy, stronger as health drops (same 50->10 HP
+		-- ramp as the damage overlay); fraction eases the start/stop
+		local client = LocalPlayer()
+		local health = client:Health()
+		local healthRamp = math.Clamp(
+			(DAMAGE_START_HEALTH - health) / (DAMAGE_START_HEALTH - DAMAGE_FULL_HEALTH), 0, 1)
+		local alpha = (BLEED_MIN_ALPHA + (BLEED_MAX_ALPHA - BLEED_MIN_ALPHA) * healthRamp) * fraction
+
+		surface.SetDrawColor(255, 255, 255, alpha)
+		surface.SetMaterial(BLEED_OVERLAY)
+		surface.DrawTexturedRect(0, 0, width, height)
+	end
+
 	-- add bars that were registered before manager creation
 	for _, v in ipairs(ix.bar.list) do
 		v.panel = self:AddBar(v.index, v.color, v.priority)
@@ -93,7 +125,7 @@ function PANEL:Init()
 	-- are rebuilt fresh on each manager instance.
 	if (ix.survival and ix.survival.alerts) then
 		for identifier, def in pairs(ix.survival.alerts) do
-			self:AddAlert(identifier, def.material, def.thresholds, def.GetValue, def.order)
+			self:AddAlert(identifier, def.material, def.thresholds, def.GetValue, def.order, def.persistent)
 		end
 	end
 end
@@ -174,12 +206,13 @@ end
 -- at which the icon pops in (e.g. {0.6, 0.3, 0.1}). each downward crossing
 -- re-triggers the appear-wiggle; the icon stays visible once shown until
 -- the need recovers above its highest threshold.
-function PANEL:AddAlert(identifier, material, thresholds, getValue, order)
+function PANEL:AddAlert(identifier, material, thresholds, getValue, order, persistent)
 	self.alerts[identifier] = {
 		material = material,
 		thresholds = thresholds,
 		GetValue = getValue,
 		order = order or 0,
+		persistent = persistent or false, -- stay visible while triggered (e.g. bleeding)
 		lastFraction = nil,
 		stage = 0, -- how many thresholds have been crossed (0 = hidden)
 		wiggleStart = 0,
@@ -275,8 +308,9 @@ function PANEL:UpdateAlerts(bShouldHide)
 		alert.lastFraction = fraction
 
 		-- visible only during the wiggle + display window after a crossing;
-		-- force-show (dev preview) keeps them up indefinitely
-		local bShow = stage > 0 and (bForce or curTime < alert.hideAfter)
+		-- persistent alerts (bleeding) stay up while triggered; force-show
+		-- (dev preview) keeps them up indefinitely
+		local bShow = stage > 0 and (bForce or alert.persistent or curTime < alert.hideAfter)
 
 		if (!IsValid(alert.panel)) then
 			alert.panel = self:Add("DPanel")
@@ -403,6 +437,11 @@ function PANEL:Think()
 	-- ease the overlay in/out so damage and healing fade smoothly
 	self.damageFraction = math.Approach(self.damageFraction, targetDamage, FrameTime() * 0.5)
 	self.damage:SetSize(ScrW(), ScrH())
+
+	-- bleeding overlay: ease in while bleeding, ease out when it stops
+	local bBleeding = ix.limb and ix.limb.IsBleeding and ix.limb.IsBleeding() and LocalPlayer():Alive()
+	self.bleedFraction = math.Approach(self.bleedFraction, bBleeding and 1 or 0, FrameTime() * 0.5)
+	self.bleed:SetSize(ScrW(), ScrH())
 end
 
 function PANEL:OnRemove()

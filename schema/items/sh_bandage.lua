@@ -15,6 +15,11 @@ ITEM.functions.Apply = {
 		-- Clockwork bandage: heals all limbs alongside health
 		if (SERVER and ix.limb) then
 			ix.limb.HealBody(client, 20)
+
+			-- bandages are the only way to stop bleeding early
+			if (ix.limb.StopBleeding) then
+				ix.limb.StopBleeding(client)
+			end
 		end
 	end
 }
