@@ -277,6 +277,44 @@ else
 	function ix.limb.GetHealth(hitGroup)
 		return 100 - ix.limb.GetDamage(hitGroup)
 	end
+
+	-- is any limb below full health (i.e. no longer "Healthy")?
+	function ix.limb.IsAnyWounded()
+		if (!ix.config.Get("limbDamageSystem", true)) then
+			return false
+		end
+
+		for hitGroup in pairs(ix.limb.names) do
+			if (ix.limb.GetHealth(hitGroup) < 100) then
+				return true
+			end
+		end
+
+		return false
+	end
+
+	-- wounded alert icon: shows (with the appear-wiggle) whenever any limb
+	-- drops below Healthy and stays up until every limb is healthy again.
+	-- registered into the survival alert registry so the bar manager picks
+	-- it up; sits just below the bleeding icon (order 4.5).
+	ix.survival = ix.survival or {}
+	ix.survival.alerts = ix.survival.alerts or {}
+
+	local woundedDef = {
+		material = Material("desolation/icons/wounded.png", "smooth"),
+		thresholds = {0.5},
+		order = 4.5,
+		persistent = true,
+		GetValue = function()
+			return ix.limb.IsAnyWounded() and 0 or false
+		end
+	}
+
+	ix.survival.alerts["wounded"] = woundedDef
+
+	if (IsValid(ix.gui.bars) and ix.gui.bars.AddAlert) then
+		ix.gui.bars:AddAlert("wounded", woundedDef.material, woundedDef.thresholds, woundedDef.GetValue, woundedDef.order, woundedDef.persistent)
+	end
 end
 
 -- bleeding wounds (shared logic + client alert icon)
