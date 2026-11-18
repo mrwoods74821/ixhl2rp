@@ -307,6 +307,11 @@ function PANEL:UpdateAlerts(bShouldHide)
 			if (!bForce and ix.survival and ix.survival.PlayWarning) then
 				ix.survival.PlayWarning(identifier)
 			end
+
+			-- log an inner thought for this threshold crossing
+			if (!bForce and ix.thoughts and ix.thoughts.OnWarning) then
+				ix.thoughts.OnWarning(identifier, stage)
+			end
 		end
 
 		alert.stage = stage

@@ -47,6 +47,13 @@ if (SERVER) then
 		client:ForceSequence(sequence, nil, 0)
 		client:SetNetVar("ixSleeping", surface)
 
+		-- record when sleep began so waking can report the duration
+		client.ixSleepStart = CurTime()
+
+		if (ix.thoughts and ix.thoughts.OnSleepStart) then
+			ix.thoughts.OnSleepStart(client)
+		end
+
 		net.Start("ixActEnter")
 			net.WriteBool(true) -- idle -> third-person camera
 		net.Send(client)
@@ -244,6 +251,13 @@ if (SERVER) then
 
 		client.ixFurnitureExiting = nil
 		client:SetNetVar("actEnterAngle")
+
+		-- waking thought, keyed by how long the player slept
+		if (client.ixSleepStart and ix.thoughts and ix.thoughts.OnWake) then
+			ix.thoughts.OnWake(client, CurTime() - client.ixSleepStart)
+		end
+
+		client.ixSleepStart = nil
 
 		net.Start("ixActLeave")
 		net.Send(client)

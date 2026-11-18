@@ -6,7 +6,7 @@ local PLUGIN = PLUGIN
 -- needs, hurting other players, taking damage (scaled by limb, head worst),
 -- and witnessing other players get hurt or die. stored as a character
 -- variable (persisted + networked to the owning client, like the needs).
--- the F1 status menu reads it via GetMentalState/GetMentalColor.
+-- the F1 inner-thoughts panel logs mental-band changes as event thoughts.
 -- ---------------------------------------------------------------------------
 ix.config.Add("mentalityEnabled", true, "Whether or not the mentality system is active.", nil, {
 	category = "survival"
@@ -143,6 +143,14 @@ if (SERVER) then
 		local value = ix.survival.Clamp(current + amount)
 		character:SetMentality(value)
 
+		-- inner thought when mentality is restored enough to feel relief:
+		-- a meaningful positive amount that lifts it out of the low range.
+		-- the per-type cooldown in SendEvent keeps it from repeating.
+		if (amount > 0 and (value - current) >= 3 and current < 50 and value >= 50
+			and ix.thoughts and ix.thoughts.SendEvent) then
+			ix.thoughts.SendEvent(client, "replenishMentality", value)
+		end
+
 		return value
 	end
 
@@ -257,12 +265,19 @@ if (SERVER) then
 			-- company restores mentality; loneliness drains it after a grace
 			if (HasCompany(client, aloneRadius)) then
 				client.ixAloneSince = nil
+				client.ixLonelyThoughtAt = nil
 				delta = delta + companyRate
 			else
 				client.ixAloneSince = client.ixAloneSince or now
 
 				if (now - client.ixAloneSince >= aloneGrace) then
 					delta = delta - aloneRate
+
+					-- a lonely thought now and then while isolated (not every tick)
+					if (!client.ixLonelyThoughtAt or now >= client.ixLonelyThoughtAt) then
+						ix.thoughts.SendEvent(client, "lonely", character:GetMentality())
+						client.ixLonelyThoughtAt = now + math.Rand(45, 90)
+					end
 				end
 			end
 
@@ -317,6 +332,7 @@ if (SERVER) then
 		-- you hurt another player: violence weighs on you
 		if (bPlayerAttacker and attacker:GetCharacter()) then
 			ix.mentality.Adjust(attacker, -ix.config.Get("mentalityHurtOtherPenalty", 3))
+			ix.thoughts.SendEvent(attacker, "hurtOther", attacker:GetCharacter():GetMentality())
 		end
 
 		-- you take damage: limb-weighted mental toll (head worst). ignore
@@ -328,6 +344,7 @@ if (SERVER) then
 			local scale = ix.config.Get("mentalityDamageScale", 0.15)
 
 			ix.mentality.Adjust(entity, -damage * scale * weight)
+			ix.thoughts.SendEvent(entity, "hurt", entity:Health())
 		end
 
 		-- nearby players witness the suffering
@@ -340,6 +357,7 @@ if (SERVER) then
 				and other:GetPos():DistToSqr(entity:GetPos()) <= witnessRadius * witnessRadius
 				and CanWitness(other, position)) then
 				ix.mentality.Adjust(other, -witnessPenalty)
+				ix.thoughts.SendEvent(other, "witnessHurt", other:GetCharacter():GetMentality())
 			end
 		end
 	end)
@@ -359,6 +377,7 @@ if (SERVER) then
 				and other:GetPos():DistToSqr(client:GetPos()) <= witnessRadius * witnessRadius
 				and CanWitness(other, position)) then
 				ix.mentality.Adjust(other, -deathPenalty)
+				ix.thoughts.SendEvent(other, "witnessDeath", other:GetCharacter():GetMentality())
 			end
 		end
 	end)

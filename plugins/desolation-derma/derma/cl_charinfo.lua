@@ -142,26 +142,14 @@ function PANEL:Init()
 		end
 	end
 
-	-- hover tooltip: mental state first, then each limb's condition.
-	-- the populate logic is shared so a Think hook can refresh the visible
-	-- rows in real-time (Helix builds tooltips once and never updates them).
+	-- hover tooltip: each limb's condition (the mental-state phrase now
+	-- lives in the inner-thoughts panel on the left). the populate logic is
+	-- shared so a Think hook can refresh the visible rows in real-time.
 	local function PopulateStatus(collector)
 		local title = collector("title")
 		title:SetImportant()
 		title:SetText("STATUS")
 		title:SizeToContents()
-
-		-- mental state phrase, colored by the same green->red ramp as limbs
-		local mental = collector("mental")
-		mental:SetText(ix.survival.GetMentalState(LocalPlayer()))
-		mental:SetTextColor(ix.survival.GetMentalColor(LocalPlayer()))
-		mental:SizeToContents()
-
-		-- spacer row: DockMargin isn't counted by the tooltip's
-		-- SizeToContents, so a real (empty) row makes the gap count
-		local spacer = collector("spacer")
-		spacer:SetText("")
-		spacer:SetTall(ix.cw.S(8))
 
 		-- head first, then torso, then limbs (readable order)
 		local order = {HITGROUP_HEAD, HITGROUP_CHEST, HITGROUP_STOMACH,
@@ -212,7 +200,7 @@ function PANEL:Init()
 		-- locate the visible tooltip built from this panel's callback
 		local tooltip
 		for _, v in ipairs(vgui.GetWorldPanel():GetChildren()) do
-			if (IsValid(v) and v.GetRow and v:GetRow("title") and v:GetRow("mental")
+			if (IsValid(v) and v.GetRow and v:GetRow("title")
 				and v:GetRow("limb" .. HITGROUP_HEAD)) then
 				tooltip = v
 
@@ -275,8 +263,81 @@ function PANEL:Init()
 		end
 	end
 
+	self:BuildThoughts()
 	self:BuildActs()
 	self:PositionPanels()
+end
+
+-- inner-thoughts panel (left): a scrolling log of everything affecting the
+-- character, newest at the bottom, each line colored by severity. thoughts
+-- are appended only when something happens (event-driven); nothing rotates
+-- or refreshes on a timer.
+function PANEL:BuildThoughts()
+	self.thoughtPanel = self:Add("DPanel")
+	self.thoughtPanel:SetPaintBackground(false)
+	self.thoughtPanel.Paint = function(this, w, h)
+		ix.cw.bgTransparent:Draw(0, 0, w, h, Color(255, 255, 255, 140))
+	end
+
+	-- title
+	self.thoughtTitle = self.thoughtPanel:Add("DLabel")
+	self.thoughtTitle:SetFont("ixCWFormTitle")
+	self.thoughtTitle:SetText("INNER THOUGHTS")
+	self.thoughtTitle:SetTextColor(ix.cw.information)
+	self.thoughtTitle:Dock(TOP)
+	self.thoughtTitle:DockMargin(ix.cw.S(12), ix.cw.S(10), ix.cw.S(12), ix.cw.S(6))
+	self.thoughtTitle:SizeToContents()
+
+	-- scrolling log of recent thoughts
+	self.thoughtScroll = self.thoughtPanel:Add("DScrollPanel")
+	self.thoughtScroll:Dock(FILL)
+	self.thoughtScroll:DockMargin(ix.cw.S(8), 0, ix.cw.S(8), ix.cw.S(10))
+
+	self.thoughtList = self.thoughtScroll:Add("DPanel")
+	self.thoughtList:Dock(TOP)
+	self.thoughtList:SetPaintBackground(false)
+	self.thoughtList.PerformLayout = function(this, w, h)
+		local y = 0
+
+		for _, child in ipairs(this:GetChildren()) do
+			child:SetPos(0, y)
+			child:SetWide(w)
+			y = y + child:GetTall() + ix.cw.S(4)
+		end
+
+		this:SetTall(y)
+	end
+
+	-- rebuild the log rows (only when a new thought arrives, not every tick)
+	self.RefreshThoughts = function(this)
+		if (!IsValid(this.thoughtPanel)) then
+			return
+		end
+
+		-- rebuild log rows (oldest first, newest at the bottom)
+		this.thoughtList:Clear()
+
+		local log = ix.thoughts and ix.thoughts.log or {}
+
+		for _, entry in ipairs(log) do
+			local label = this.thoughtList:Add("DLabel")
+			label:SetFont("ixCWTooltipText")
+			label:SetText(entry.text)
+			label:SetTextColor(entry.color)
+			label:SetWrap(true)
+			label:SetAutoStretchVertical(true)
+			label:Dock(TOP)
+			label:DockMargin(ix.cw.S(4), 0, ix.cw.S(4), 0)
+		end
+
+		this.thoughtList:InvalidateLayout(true)
+
+		-- keep the newest thought in view
+		local children = this.thoughtList:GetChildren()
+		this.thoughtScroll:ScrollToChild(children[#children] or this.thoughtList)
+	end
+
+	self:RefreshThoughts()
 end
 
 -- quick actions: act dropdown plays single-variant acts on selection;
@@ -456,6 +517,17 @@ function PANEL:PositionPanels()
 
 	self.card:SetPos(cardX, cardY)
 	self.limbPanel:SetPos(cardX + self.card:GetWide() + ix.cw.S(32), cardY + ix.cw.S(8))
+
+	-- inner-thoughts panel on the left, aligned with the info card top and
+	-- spanning a comfortable reading height
+	if (IsValid(self.thoughtPanel)) then
+		local thoughtW = ix.cw.S(300)
+		local thoughtH = math.min(ScrH() * 0.6, ix.cw.S(520))
+		local thoughtX = math.max(ix.cw.S(24), cardX - thoughtW - ix.cw.S(40))
+
+		self.thoughtPanel:SetSize(thoughtW, thoughtH)
+		self.thoughtPanel:SetPos(thoughtX, cardY)
+	end
 
 	-- quick actions form below the info card, matched to its width
 	if (IsValid(self.actForm)) then

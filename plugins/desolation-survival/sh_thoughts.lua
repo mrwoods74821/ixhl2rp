@@ -1,0 +1,828 @@
+-- ---------------------------------------------------------------------------
+-- inner thoughts: a running log of everything affecting your character.
+-- thoughts are EVENT-DRIVEN: a new message is appended only when something
+-- actually happens (a need crosses a threshold, you get hurt, you witness
+-- hurt/death, loneliness sets in, your mental band changes). nothing rotates
+-- or refreshes on a timer. every thought is colored by SEVERITY on the shared
+-- green -> yellow -> orange -> red ramp (ix.limb.GetColor).
+--
+-- mentality phrases live here too. living as a citizen under the Combine
+-- sucks, so even the "good" bands are muted and resigned -- as good as it
+-- gets, never bright. as the mind breaks the words turn cruel, then violent.
+-- ---------------------------------------------------------------------------
+ix.thoughts = ix.thoughts or {}
+
+-- severity -> color, the same ramp limbs and mentality use:
+--   >75 green, >50 yellow, >25 orange, else red. severity is 0-100 where
+--   100 is perfectly fine and 0 is critical.
+function ix.thoughts.SeverityColor(severity)
+	if (ix.limb and ix.limb.GetColor) then
+		return ix.limb.GetColor(severity)
+	end
+
+	if (severity > 75) then
+		return Color(166, 243, 76)
+	elseif (severity > 50) then
+		return Color(233, 225, 94)
+	elseif (severity > 25) then
+		return Color(233, 173, 94)
+	else
+		return Color(222, 57, 57)
+	end
+end
+
+-- pick a random variant from a pool, avoiding an immediate repeat
+local function RandomFrom(pool, last)
+	if (!pool or #pool == 0) then
+		return nil
+	end
+
+	if (#pool == 1) then
+		return pool[1]
+	end
+
+	local pick = pool[math.random(#pool)]
+
+	if (pick == last) then
+		pick = pool[math.random(#pool)]
+	end
+
+	return pick
+end
+
+-- ---------------------------------------------------------------------------
+-- mentality phrase bands. shared so the server can pick a phrase when the
+-- mental band changes. "great"/"good" are deliberately muted: a citizen's
+-- best day is just a day without incident.
+-- ---------------------------------------------------------------------------
+ix.thoughts.mentalPhrases = {
+	-- as good as it gets for a citizen. resigned, not joyful.
+	great = {
+		"Quiet day. That's about all I can ask for.",
+		"Nobody bothered me today. I'll take it.",
+		"Still breathing. Still here. That's something.",
+		"A full ration and no patrols. Can't ask for more.",
+		"Today didn't hurt. That's a good day, around here.",
+		"I made it through another one. That's the win.",
+		"Nothing went wrong today. I'll hold onto that.",
+		"Left alone for once. Feels almost like living.",
+		"The water was clean today. Small mercies.",
+		"No sirens last night. I almost slept.",
+		"I'm still standing. That's more than some got.",
+		"A day without a checkpoint. I'll remember this one."
+	},
+	-- getting by, numb
+	good = {
+		"Another day. Same as the last.",
+		"I'm getting by. That's the most I can say.",
+		"Keep your head down, keep moving.",
+		"It is what it is.",
+		"I don't feel much. That's probably fine.",
+		"One foot in front of the other.",
+		"Nothing changes. I stopped expecting it to.",
+		"I'm fine. Fine is what we've got.",
+		"Just another shift in the same grey.",
+		"I stopped counting the days. Easier that way.",
+		"Same walls, same sky. I'm used to it.",
+		"Don't think about it too hard. Just get through."
+	},
+	-- slipping
+	off = {
+		"Something's off. I can't name it.",
+		"The days feel heavier than they used to.",
+		"I'm tired of pretending I'm fine.",
+		"Everything feels a little grey.",
+		"I just feel... worn down.",
+		"I can't remember what calm feels like.",
+		"There's a weight on me I can't put down.",
+		"I keep waiting for something to break.",
+		"The quiet doesn't feel safe anymore.",
+		"I'm not quite myself lately.",
+		"Life's just a downer. That's the truth of it.",
+		"I smile when I have to. It doesn't reach anything."
+	},
+	-- low
+	low = {
+		"I can't remember the last time I felt okay.",
+		"It's getting harder to care.",
+		"I feel hollowed out.",
+		"Nothing feels worth it anymore.",
+		"I'm running on empty.",
+		"The dark thoughts are getting louder.",
+		"I don't like who I'm becoming.",
+		"I just want it all to stop.",
+		"I'm so tired. Not the kind sleep fixes.",
+		"Every face looks like a threat now.",
+		"I catch myself staring at nothing for hours.",
+		"There's a hole in me and it's getting wider."
+	},
+	-- critical: cruel, turned inward then outward
+	critical = {
+		"I hate myself. I really do.",
+		"I'm worthless. Everyone knows it.",
+		"I deserve every bit of this.",
+		"There's something rotten inside me.",
+		"I want to hurt something. Anything.",
+		"People are parasites. All of them.",
+		"I'm so tired of being afraid of them.",
+		"I keep imagining my hands around something fragile.",
+		"The anger feels better than the sadness.",
+		"They'd be better off without me. Or I'd be better off without them.",
+		"I look at them and all I see is meat.",
+		"Something in me wants to break things. Wants to break them.",
+		"I stopped flinching. That should scare me.",
+		"The fear's gone. What's left is worse."
+	},
+	-- zero: violent urges
+	zero = {
+		"TEAR THEM APART.",
+		"I WANT TO WATCH THEM BREAK.",
+		"RIP. TEAR. UNTIL IT'S QUIET.",
+		"THEY ALL NEED TO STOP BREATHING.",
+		"I'LL PAINT THE WALLS WITH THEM.",
+		"SKIN THEM. ALL OF THEM.",
+		"I CAN HEAR THEIR BONES ALREADY.",
+		"MAKE THEM SCREAM. MAKE IT STOP.",
+		"NOTHING LEFT. NOTHING LEFT. NOTHING LEFT.",
+		"I AM THE THING IN THE DARK NOW.",
+		"BLOOD FOR THE QUIET. BLOOD FOR THE QUIET.",
+		"THEY LOOK SO SOFT. SO EASY TO OPEN.",
+		"I WANT TO FEEL THEM COME APART.",
+		"EVERY ONE OF THEM. EVERY LAST ONE.",
+		"THE QUIET COMES AFTER. THE QUIET COMES AFTER."
+	}
+}
+
+-- pick the phrase band for a mentality value
+function ix.thoughts.GetMentalBand(mentality)
+	if (mentality <= 0) then
+		return "zero"
+	elseif (mentality <= ix.config.Get("mentalityCritical", 15)) then
+		return "critical"
+	elseif (mentality < 20) then
+		return "low"
+	elseif (mentality < 40) then
+		return "off"
+	elseif (mentality < 60) then
+		return "good"
+	else
+		return "great"
+	end
+end
+
+if (SERVER) then
+	util.AddNetworkString("ixThought")
+
+	-- push a thought to one player with an explicit severity (0-100).
+	-- the message is the inner thought itself (no "X says" prefix).
+	function ix.thoughts.Send(client, severity, message)
+		if (!IsValid(client) or !client:GetCharacter()) then
+			return
+		end
+
+		net.Start("ixThought")
+			net.WriteFloat(math.Clamp(severity, 0, 100))
+			net.WriteString(message)
+		net.Send(client)
+	end
+
+	-- event thought pools: hurt, hurting others, witnessing hurt/death, lonely
+	local eventPools = {
+		hurt = {
+			"Pain shoots through me. I'm hurt.",
+			"That hit deep. I can feel it bleeding.",
+			"Something's wrong. I'm hurt bad.",
+			"I'm hit. I need to stop the bleeding.",
+			"Every breath hurts. I'm hurt.",
+			"That one tore into me. I'm not okay.",
+			"I can feel the warm wetness. I'm bleeding.",
+			"Pain's all I can think about right now."
+		},
+		hurtOther = {
+			"I hurt them. The violence sits heavy in my chest.",
+			"I did that. I hurt someone.",
+			"Their blood's on my hands now.",
+			"I didn't have to hit that hard. But I did.",
+			"Something in me liked it. That scares me.",
+			"I hurt them and I don't feel sorry. What's wrong with me?",
+			"Another one I broke. I'm losing count.",
+			"The anger used me again."
+		},
+		witnessHurt = {
+			"I watched someone get hurt. It turns my stomach.",
+			"They're hurting and I just stood there.",
+			"I can't unsee that. The sound of it.",
+			"Someone's suffering right in front of me.",
+			"I should help. I should. Why can't I move?",
+			"That could've been me. It almost was.",
+			"Their pain is mine now. I feel it too.",
+			"I watched it happen and did nothing."
+		},
+		witnessDeath = {
+			"I watched them die. I can't get the image out of my head.",
+			"They're gone. Just like that.",
+			"I saw the light go out of them.",
+			"Someone died in front of me. I'll never forget it.",
+			"That's what happens here. That's what we are.",
+			"I'm going to see their face every time I close my eyes.",
+			"One more gone. How many is that now?",
+			"They didn't deserve that. None of us do."
+		},
+		lonely = {
+			"It's just me out here. The silence is getting to me.",
+			"Nobody around. The quiet is too loud.",
+			"I could scream and nobody would hear.",
+			"Alone again. It's wearing on me.",
+			"I miss voices. Any voices.",
+			"The isolation is starting to feel like a weight.",
+			"Just me and the walls. They don't talk back.",
+			"I'd take a patrol's shout over this silence.",
+			"How long has it been since someone said my name?",
+			"The loneliness has teeth. I can feel them."
+		},
+		-- eating / drinking. {name} is replaced with the item name.
+		consumeFood = {
+			"Food. Real food. I needed this.",
+			"I eat slow. Make it last. There's no telling when the next one comes.",
+			"It's not much, but it's something in my stomach.",
+			"I don't even taste it anymore. I just need it to work.",
+			"Better than nothing. That's the bar now.",
+			"I force it down. Fuel, nothing more.",
+			"For a minute, I'm not hungry. That's the closest to peace I get.",
+			"I savor it. Small mercies.",
+			"Ration's ration. I'm grateful, I think.",
+			"My hands shake less after a few bites."
+		},
+		consumeDrink = {
+			"Water. Clean water. I'll take it.",
+			"I drink too fast. I don't care.",
+			"That helps. The dryness backs off a little.",
+			"I didn't realize how thirsty I was until now.",
+			"Cold water. Feels like something normal for once.",
+			"I ration it in my head even while I drink. Habit.",
+			"One more thing keeping me going.",
+			"The headache fades a little. Good enough."
+		},
+		consumeAlcohol = {
+			"The burn takes the edge off. That's all I want.",
+			"I drink to forget. It almost works.",
+			"Warmth spreads through me. The thoughts go quiet for a bit.",
+			"I know it's not fixing anything. I drink anyway.",
+			"Just enough to blur the day. Not enough to pass out.",
+			"The world softens a little. I'll take the trade.",
+			"I shouldn't. But I do.",
+			"For a little while, I don't feel like myself. That's the point."
+		},
+		-- picking an item up. {name} replaced with the item name.
+		pickup = {
+			"I'll take this. Might need it later.",
+			"Something useful. I'm not leaving it behind.",
+			"Every little bit helps. I pocket it.",
+			"You never know what you'll need. I grab it.",
+			"Mine now. Finders keepers, out here.",
+			"I check it over. Still good. I take it.",
+			"Can't afford to be picky. I take what I can.",
+			"This might keep me alive another day. I take it."
+		},
+		-- going to sleep
+		sleepStart = {
+			"I lie down. Maybe I'll actually rest this time.",
+			"Sleep. I need it. I let myself have it.",
+			"I close my eyes. The world can wait.",
+			"Just a little rest. That's all I'm asking.",
+			"I sink down. My body's been begging for this.",
+			"Hopefully I don't dream. The dreams are worse.",
+			"I let go for a while. It's the only escape I get.",
+			"Rest now. There's more suffering later, I'm sure."
+		},
+		-- waking up. {duration} replaced with a human-readable sleep length.
+		wakeShort = {
+			"Barely slept. I'm still tired.",
+			"That wasn't enough. I can feel it.",
+			"I wake up already exhausted. Typical.",
+			"A few minutes. It's not going to carry me.",
+			"I didn't really rest. I just stopped moving."
+		},
+		wakeGood = {
+			"I slept. Actually slept. That's rare.",
+			"I feel a little more human. A little.",
+			"That helped. I'll take what I can get.",
+			"I wake up and for a second, things feel okay.",
+			"Rest. Real rest. I'd forgotten what it felt like."
+		},
+		wakeLong = {
+			"I slept a long time. Too long, maybe. But I needed it.",
+			"I lost hours to sleep. The day's half gone.",
+			"That was deep. I feel wrung out, but lighter.",
+			"I slept like the dead. Fitting, around here.",
+			"Hours gone. I don't regret it. I needed every minute."
+		},
+		-- around other players. {name} replaced with their character name.
+		nearbyCalm = {
+			"{name}'s nearby. I'm not alone, at least.",
+			"I see {name}. Another soul getting by.",
+			"{name}'s around. It helps, a little.",
+			"I'm not the only one out here. {name}'s close.",
+			"{name}. Familiar face. That counts for something."
+		},
+		nearbyWary = {
+			"{name}'s close. I keep my distance. Can't be too careful.",
+			"I watch {name}. You never know with people anymore.",
+			"{name}'s near. I don't trust it. I don't trust anyone.",
+			"Someone's close. {name}. I stay ready.",
+			"I eye {name}. Everyone's a threat until they're not."
+		},
+		-- occasional idle thoughts, a person thinking to themselves.
+		-- calm variant for when mentality is decent.
+		idleCalm = {
+			"I wonder what's left out there. Past the city.",
+			"I try to remember before. It gets harder every day.",
+			"Some days I forget what I'm even holding on for.",
+			"I used to have plans. Now I just have the next hour.",
+			"I wonder if anyone out there is living better than this.",
+			"The Combine took so much. I'm still counting what's left.",
+			"I'd give anything for a day that felt normal.",
+			"I keep going. I don't always know why. I just do.",
+			"Sometimes I think about leaving. Then I think about where.",
+			"I miss things I can't even name anymore."
+		},
+		-- dark variant for when mentality is low.
+		idleDark = {
+			"What's the point of any of this.",
+			"I don't think I'm getting out of this. Not whole.",
+			"Every day's the same. Grey. Endless.",
+			"I'm tired of being afraid. Tired of all of it.",
+			"Nobody's coming to help. I know that now.",
+			"I look at my hands and wonder what they've done.",
+			"The city doesn't care if I live or die. Neither does anyone.",
+			"I'm just waiting for it to end. One way or another.",
+			"There's nothing left to look forward to. Just more of this.",
+			"I don't recognize myself anymore."
+		},
+		-- a need replenished enough to feel relief. muted citizen gratitude.
+		replenishHunger = {
+			"The hunger backs off. I can think again.",
+			"Food in me. The edge is gone, for now.",
+			"I'm not starving anymore. That's a relief.",
+			"My stomach settles. I'll take that.",
+			"The gnawing stops. Small mercy.",
+			"I feel a little steadier. Fed, at least."
+		},
+		replenishThirst = {
+			"The dryness fades. I can breathe easier.",
+			"Water. The headache lets up a little.",
+			"I'm not parched anymore. That helps.",
+			"My throat stops burning. Good enough.",
+			"The thirst backs off. I'll take it.",
+			"I feel a little more alive. Hydrated, at least."
+		},
+		replenishFatigue = {
+			"The exhaustion lifts a little. I can keep going.",
+			"Rest. I feel a bit more like myself.",
+			"My eyes aren't so heavy now. That helps.",
+			"I'm not about to collapse anymore. Good.",
+			"The tiredness backs off. I'll take what I can get.",
+			"I feel a little steadier. Rested, at least."
+		},
+		replenishMentality = {
+			"My head's a little clearer. The dark backs off.",
+			"I feel a bit more like myself. A bit.",
+			"The weight lifts a little. I'll take it.",
+			"The thoughts quiet down some. That's something.",
+			"I'm not so far gone right now. Good.",
+			"A little peace. It won't last, but I'll take it."
+		}
+	}
+
+	local lastEvent = {}
+	-- per-player, per-event-type cooldown so the same kind of thought can't
+	-- repeat in a short window. keyed [client][event] = next allowed time.
+	local eventCooldown = {}
+
+	-- default cooldown (seconds) before the same event type can fire again
+	-- for a player. specific events can override via eventCooldowns below.
+	local DEFAULT_COOLDOWN = 20
+
+	local eventCooldowns = {
+		hurt = 8,            -- damage can come fast; let it register
+		witnessHurt = 12,
+		witnessDeath = 15,
+		hurtOther = 12,
+		lonely = 60,
+		consumeFood = 15,
+		consumeDrink = 15,
+		consumeAlcohol = 15,
+		pickup = 10,
+		sleepStart = 30,
+		wakeShort = 30,
+		wakeGood = 30,
+		wakeLong = 30,
+		nearbyCalm = 60,
+		nearbyWary = 60,
+		idleCalm = 45,
+		idleDark = 30,
+		replenishHunger = 30,
+		replenishThirst = 30,
+		replenishFatigue = 30,
+		replenishMentality = 45
+	}
+
+	-- send a randomized event thought, colored by the given severity.
+	-- subs is an optional table of {placeholder = value} replacements, e.g.
+	-- {name = "Melon"} turns "{name}" into "Melon" in the chosen phrase.
+	-- a per-type cooldown suppresses repeats of the same event in a short
+	-- window so thoughts don't spam.
+	function ix.thoughts.SendEvent(client, event, severity, subs)
+		local pool = eventPools[event]
+
+		if (!pool) then
+			return
+		end
+
+		-- cooldown gate: skip if this event type fired recently for this player
+		local now = CurTime()
+		local cooldowns = eventCooldown[client]
+
+		if (!cooldowns) then
+			cooldowns = {}
+			eventCooldown[client] = cooldowns
+		end
+
+		if (cooldowns[event] and now < cooldowns[event]) then
+			return
+		end
+
+		cooldowns[event] = now + (eventCooldowns[event] or DEFAULT_COOLDOWN)
+
+		local message = RandomFrom(pool, lastEvent[client])
+		lastEvent[client] = message
+
+		if (message and subs) then
+			for key, value in pairs(subs) do
+				message = message:gsub("{" .. key .. "}", tostring(value))
+			end
+		end
+
+		ix.thoughts.Send(client, severity, message)
+	end
+
+	hook.Add("PlayerDisconnected", "ixThoughtsCleanup", function(client)
+		lastEvent[client] = nil
+		eventCooldown[client] = nil
+	end)
+
+	-- mental band change: send one phrase when the band actually shifts.
+	-- checked each tick but only fires on a real transition (no spam).
+	local lastBand = {}
+
+	timer.Create("ixThoughtsMentalBand", 1, 0, function()
+		if (!ix.config.Get("mentalityEnabled", true)) then
+			return
+		end
+
+		for _, client in ipairs(player.GetAll()) do
+			local character = client:GetCharacter()
+
+			if (!character or !client:Alive()) then
+				continue
+			end
+
+			local mentality = character:GetMentality()
+			local band = ix.thoughts.GetMentalBand(mentality)
+
+			if (lastBand[client] != band) then
+				lastBand[client] = band
+
+				local pool = ix.thoughts.mentalPhrases[band]
+				local message = RandomFrom(pool)
+
+				if (message) then
+					ix.thoughts.Send(client, mentality, message)
+				end
+			end
+		end
+	end)
+
+	hook.Add("PlayerDisconnected", "ixThoughtsBandCleanup", function(client)
+		lastBand[client] = nil
+	end)
+
+	-- picking an item up: a thought about taking what you can. fires on the
+	-- framework's "take" interaction (PlayerInteractItem).
+	hook.Add("PlayerInteractItem", "ixThoughtsPickup", function(client, action, item)
+		if (action != "take" or !IsValid(client) or !client:GetCharacter()) then
+			return
+		end
+
+		local character = client:GetCharacter()
+		local name = item.name or "something"
+
+		ix.thoughts.SendEvent(client, "pickup", character:GetMentality(), {name = name})
+	end)
+
+	-- format a sleep duration in seconds into a human-readable string
+	local function FormatDuration(seconds)
+		seconds = math.max(0, math.floor(seconds))
+
+		if (seconds < 60) then
+			return seconds .. " seconds"
+		end
+
+		local minutes = math.floor(seconds / 60)
+
+		if (minutes < 60) then
+			return minutes .. (minutes == 1 and " minute" or " minutes")
+		end
+
+		local hours = math.floor(minutes / 60)
+		local rem = minutes % 60
+
+		if (rem == 0) then
+			return hours .. (hours == 1 and " hour" or " hours")
+		end
+
+		return hours .. (hours == 1 and " hour " or " hours ") .. rem .. " min"
+	end
+
+	-- sleep start / wake thoughts, keyed by how long the player slept.
+	-- ix.furniture sets ixSleepStart when resting begins (sh_furniture.lua).
+	function ix.thoughts.OnSleepStart(client)
+		if (!IsValid(client) or !client:GetCharacter()) then
+			return
+		end
+
+		ix.thoughts.SendEvent(client, "sleepStart", client:GetCharacter():GetMentality())
+	end
+
+	function ix.thoughts.OnWake(client, duration)
+		if (!IsValid(client) or !client:GetCharacter()) then
+			return
+		end
+
+		local mentality = client:GetCharacter():GetMentality()
+		local event
+
+		if (duration < 120) then
+			event = "wakeShort"
+		elseif (duration < 600) then
+			event = "wakeGood"
+		else
+			event = "wakeLong"
+		end
+
+		ix.thoughts.SendEvent(client, event, mentality, {duration = FormatDuration(duration)})
+	end
+
+	-- occasional idle thoughts + nearby-player thoughts. frequency scales
+	-- with low mentality: a calm mind wanders rarely, a fraying one races.
+	-- one shared timer, per-player next-thought time so it never spams.
+	local nextIdle = {}
+	local nextNearby = {}
+
+	timer.Create("ixThoughtsAmbient", 2, 0, function()
+		if (!ix.config.Get("mentalityEnabled", true)) then
+			return
+		end
+
+		local now = CurTime()
+
+		for _, client in ipairs(player.GetAll()) do
+			local character = client:GetCharacter()
+
+			if (!character or !client:Alive() or client:GetNetVar("ixSleeping")) then
+				continue
+			end
+
+			local mentality = character:GetMentality()
+
+			-- idle thoughts: interval shrinks from ~90s at full mentality to
+			-- ~15s near zero. pick calm or dark pool by current mentality.
+			if (!nextIdle[client] or now >= nextIdle[client]) then
+				local severity = math.Clamp(mentality, 0, 100)
+				local interval = 15 + (severity / 100) * 75
+				nextIdle[client] = now + interval * math.Rand(0.7, 1.3)
+
+				local event = (mentality < 40) and "idleDark" or "idleCalm"
+				ix.thoughts.SendEvent(client, event, mentality)
+			end
+
+			-- nearby-player thoughts: only when someone is actually close,
+			-- and not too often. calm minds feel company; low minds feel wary.
+			if (!nextNearby[client] or now >= nextNearby[client]) then
+				local nearest, nearestDist
+				local pos = client:GetPos()
+
+				for _, other in ipairs(player.GetAll()) do
+					if (other != client and other:Alive() and other:GetCharacter()) then
+						local dist = other:GetPos():DistToSqr(pos)
+
+						if (dist <= 400 * 400 and (!nearestDist or dist < nearestDist)) then
+							nearest = other
+							nearestDist = dist
+						end
+					end
+				end
+
+				if (nearest) then
+					-- check more often when someone is around, but still gated
+					nextNearby[client] = now + math.Rand(40, 90)
+
+					local otherChar = nearest:GetCharacter()
+					local name = otherChar:GetName() or "someone"
+					local event = (mentality < 40) and "nearbyWary" or "nearbyCalm"
+
+					ix.thoughts.SendEvent(client, event, mentality, {name = name})
+				else
+					-- nobody close: check again sooner
+					nextNearby[client] = now + 10
+				end
+			end
+		end
+	end)
+
+	hook.Add("PlayerDisconnected", "ixThoughtsAmbientCleanup", function(client)
+		nextIdle[client] = nil
+		nextNearby[client] = nil
+	end)
+else
+	-- client-side log (newest last). capped so it never grows unbounded.
+	ix.thoughts.log = ix.thoughts.log or {}
+	ix.thoughts.max = 60
+
+	-- append a thought colored by its severity on the shared ramp.
+	function ix.thoughts.Add(severity, message)
+		if (!message or message == "") then
+			return
+		end
+
+		local log = ix.thoughts.log
+		log[#log + 1] = {
+			text = message,
+			color = ix.thoughts.SeverityColor(severity),
+			time = CurTime()
+		}
+
+		while (#log > ix.thoughts.max) do
+			table.remove(log, 1)
+		end
+
+		-- live-refresh the panel if the quick menu is open
+		if (IsValid(ix.gui.characterInfo) and ix.gui.characterInfo.RefreshThoughts) then
+			ix.gui.characterInfo:RefreshThoughts()
+		end
+	end
+
+	net.Receive("ixThought", function()
+		local severity = net.ReadFloat()
+		local message = net.ReadString()
+
+		ix.thoughts.Add(severity, message)
+	end)
+
+	-- threshold-crossing thoughts for the needs, fired from the alert system
+	-- (cl_bar.lua) the same moment the icon pings. colored by the current
+	-- value of that need on the severity ramp. mentality is handled server-
+	-- side on band change, so it is intentionally absent here.
+	local warningThoughts = {
+		hunger = {
+			"My stomach's starting to turn on me.",
+			"I'm getting hungry. I need to find food.",
+			"I'm starving. I can barely think straight.",
+			"Nothing left in me. I need to eat, now.",
+			"My stomach's cramping. I need food.",
+			"I can't focus. I'm too hungry.",
+			"Food. I need food. Anything.",
+			"I'm running on fumes. I have to eat."
+		},
+		thirst = {
+			"My mouth's getting dry.",
+			"I'm thirsty. I need a drink.",
+			"My throat's burning. I need water.",
+			"I'm so dry I can barely swallow.",
+			"I need water. My head's pounding.",
+			"My lips are cracked. I need a drink.",
+			"Every swallow hurts. I need water.",
+			"I'm parched. I can't keep going like this."
+		},
+		fatigue = {
+			"I'm getting tired. My eyes feel heavy.",
+			"I'm exhausted. I need to rest soon.",
+			"I can barely keep my eyes open.",
+			"I'm about to collapse. I have to sleep.",
+			"My legs feel like lead. I need rest.",
+			"I keep nodding off. I can't fight it much longer.",
+			"Everything's slow. I'm so tired.",
+			"I need to lie down. Just for a minute."
+		}
+	}
+
+	local lastWarning = {}
+
+	-- read the current value (0-100) of a need for coloring
+	local function CurrentValue(identifier)
+		local character = LocalPlayer():GetCharacter()
+
+		if (!character) then
+			return 100
+		end
+
+		local getter = "Get" .. identifier:sub(1, 1):upper() .. identifier:sub(2)
+
+		if (character[getter]) then
+			return character[getter](character)
+		end
+
+		return 100
+	end
+
+	-- stage is 1-based (how many thresholds have been crossed). pick a random
+	-- variant from the need's pool, colored by the current need value.
+	function ix.thoughts.OnWarning(identifier, stage)
+		local pool = warningThoughts[identifier]
+
+		if (!pool) then
+			return
+		end
+
+		local message = RandomFrom(pool, lastWarning[identifier])
+		lastWarning[identifier] = message
+
+		ix.thoughts.Add(CurrentValue(identifier), message)
+	end
+
+	-- indoor/outdoor transition thoughts. sky visibility is client-only, so
+	-- this lives here. checked on a slow timer; only fires when the state
+	-- actually flips (walking through a doorway), never on a steady state.
+	local lastOutside = nil
+	local nextSkyCheck = 0
+	local lastTransition = 0
+
+	-- local pools for the transition (kept client-side with the detector)
+	local transitionPools = {
+		outside = {
+			"Open sky. It's something, even if it's grey.",
+			"Outside. More room to breathe, more places to be seen.",
+			"The air's different out here. Colder. Freer, maybe.",
+			"I step out. The city stretches on, indifferent.",
+			"Sky above. It reminds me there's a world past these walls.",
+			"Out in the open. I keep my head down anyway."
+		},
+		inside = {
+			"Walls. A roof. It feels safer, somehow.",
+			"Inside. Out of sight, out of the wind.",
+			"I step in. The quiet closes around me.",
+			"Four walls. It's not home, but it's shelter.",
+			"Indoors. The city's noise drops away a little.",
+			"A ceiling over me. Small comfort, but I'll take it."
+		}
+	}
+
+	local lastTransitionMsg = {}
+
+	timer.Create("ixThoughtsSky", 1.5, 0, function()
+		local client = LocalPlayer()
+
+		if (!IsValid(client) or !client:Alive() or !client:GetCharacter()) then
+			lastOutside = nil
+
+			return
+		end
+
+		if (CurTime() < nextSkyCheck) then
+			return
+		end
+
+		nextSkyCheck = CurTime() + 1.5
+
+		-- sample sky visibility from the player's eye position
+		local bOutside = util.IsSkyboxVisibleFromPoint(client:GetShootPos())
+
+		-- first sample just establishes the baseline (no thought on load)
+		if (lastOutside == nil) then
+			lastOutside = bOutside
+
+			return
+		end
+
+		if (bOutside == lastOutside) then
+			return
+		end
+
+		lastOutside = bOutside
+
+		-- debounce: don't fire again within a few seconds (doorway jitter)
+		if (CurTime() - lastTransition < 4) then
+			return
+		end
+
+		lastTransition = CurTime()
+
+		local key = bOutside and "outside" or "inside"
+		local pool = transitionPools[key]
+		local message = RandomFrom(pool, lastTransitionMsg[key])
+		lastTransitionMsg[key] = message
+
+		local mentality = client:GetCharacter():GetMentality() or 100
+		ix.thoughts.Add(mentality, message)
+	end)
+end

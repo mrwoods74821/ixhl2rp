@@ -167,6 +167,24 @@ function ITEM:ConsumePortions(client, amount)
 		client:EmitSound(self.consumeSound, 75, 100, 0.4)
 	end
 
+	-- inner thought about what you just consumed. alcohol (negative mentality
+	-- items) gets its own pool; otherwise food vs drink by what it restores.
+	if (ix.thoughts and ix.thoughts.SendEvent and client:GetCharacter()) then
+		local event
+
+		if ((self.mentality or 0) < 0) then
+			event = "consumeAlcohol"
+		elseif (self.hunger and self.hunger > 0) then
+			event = "consumeFood"
+		elseif (self.thirst and self.thirst > 0) then
+			event = "consumeDrink"
+		end
+
+		if (event) then
+			ix.thoughts.SendEvent(client, event, client:GetCharacter():GetMentality(), {name = self.name or "it"})
+		end
+	end
+
 	remaining = remaining - amount
 
 	-- optional conversion: when the item shrinks to a threshold, swap it
