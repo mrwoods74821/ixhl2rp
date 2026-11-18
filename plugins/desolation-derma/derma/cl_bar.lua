@@ -302,6 +302,11 @@ function PANEL:UpdateAlerts(bShouldHide)
 		if (stage > alert.stage) then
 			alert.wiggleStart = curTime
 			alert.hideAfter = curTime + ALERT_WIGGLE_TIME + ALERT_DISPLAY_TIME
+
+			-- play the need's warning sound for yourself (hunger/thirst/fatigue)
+			if (!bForce and ix.survival and ix.survival.PlayWarning) then
+				ix.survival.PlayWarning(identifier)
+			end
 		end
 
 		alert.stage = stage
