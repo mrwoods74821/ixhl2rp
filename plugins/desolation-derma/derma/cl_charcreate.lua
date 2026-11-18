@@ -889,8 +889,8 @@ end
 -- hands/gloves and any other group are intentionally excluded.
 ix.cw = ix.cw or {}
 ix.cw.clothingAllow = {
-	torso = {0, 10, 11, 12, 13},
-	legs = {0, 1, 2, 3, 4, 10, 11}
+	torso = {0, 7},
+	legs = {0, 1, 4, 10, 11}
 }
 
 -- return the allowed submodel list for a bodygroup name, or nil if excluded
