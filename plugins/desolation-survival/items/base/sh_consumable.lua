@@ -10,6 +10,8 @@
 --   ITEM.fatigue = 0      -- fatigue points restored (optional)
 --   ITEM.health = 5       -- health restored (optional)
 --   ITEM.stamina = 0      -- stamina restored (optional)
+--   ITEM.mentality = 0    -- bonus mentality restored (optional; eating/drinking
+--                         -- also restores mentality proportional to hunger/thirst)
 --   ITEM.portions = 4     -- optional: split into N portions (default 1)
 --   ITEM.consumeSound = "npc/barnacle/barnacle_gulp2.wav"  -- optional
 --
@@ -136,7 +138,32 @@ function ITEM:ConsumePortions(client, amount)
 		client:RestoreStamina(self.stamina * fraction)
 	end
 
-	if (self.consumeSound) then
+	-- eating/drinking lifts your spirits: mentality restored proportional
+	-- to the hunger/thirst this portion replenishes (mentality system).
+	if (ix.mentality and ix.mentality.Adjust and ix.config.Get("mentalityEnabled", true)) then
+		local nourishment = ((self.hunger or 0) + (self.thirst or 0)) * fraction
+		local explicit = self.mentality or 0
+
+		if (nourishment > 0 or explicit != 0) then
+			local scale = ix.config.Get("mentalityConsumeScale", 0.1)
+			ix.mentality.Adjust(client, nourishment * scale + explicit * fraction)
+		end
+	end
+
+	-- consumption sound: eating (food) or drinking, picked at random from
+	-- the survival sound pools. food = restores hunger; drink = restores
+	-- thirst. falls back to the item's consumeSound if no pool applies.
+	local consumePool
+
+	if (self.hunger and self.hunger > 0 and ix.survival.sounds and ix.survival.sounds.eat) then
+		consumePool = ix.survival.sounds.eat
+	elseif (self.thirst and self.thirst > 0 and ix.survival.sounds and ix.survival.sounds.drink) then
+		consumePool = ix.survival.sounds.drink
+	end
+
+	if (consumePool and #consumePool > 0) then
+		client:EmitSound(consumePool[math.random(#consumePool)], 75, 100, 0.5)
+	elseif (self.consumeSound) then
 		client:EmitSound(self.consumeSound, 75, 100, 0.4)
 	end
 

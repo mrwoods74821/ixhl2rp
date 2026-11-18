@@ -90,34 +90,130 @@ function ix.survival.Clamp(value)
 end
 
 -- mental state shown in the F1 status menu as a first-person phrase.
--- placeholder for the upcoming mentality survival mechanic (happiness,
--- depression, etc.) -- reads a networked "mentality" value (0-100) when
--- that system lands. defaults to feeling good when no value is set.
+-- reads the mentality character variable (0-100). phrases are randomized
+-- within a band and rotate over time so the tooltip feels alive; as the
+-- mind breaks the words turn cruel, then violent, then glitch at zero.
+ix.survival.mentalPhrases = {
+	-- content / happy
+	great = {
+		"Life's good. Really good.",
+		"I feel like myself again.",
+		"Things are looking up.",
+		"I could take on the world today.",
+		"It's a good day to be alive.",
+		"I feel steady. Whole.",
+		"Everything feels right for once.",
+		"I'm in a good place."
+	},
+	-- doing okay
+	good = {
+		"I'm doing alright.",
+		"Can't complain, I suppose.",
+		"I'm holding together.",
+		"Life's manageable right now.",
+		"I feel okay. Mostly.",
+		"Taking it one day at a time.",
+		"I'm getting by.",
+		"Nothing I can't handle."
+	},
+	-- slipping
+	off = {
+		"Life's just not great.",
+		"Life's just a downer.",
+		"Something feels off.",
+		"I'm not quite myself lately.",
+		"The days feel heavy.",
+		"I'm tired of pretending I'm fine.",
+		"Everything feels a little grey.",
+		"I just feel... worn down."
+	},
+	-- low
+	low = {
+		"I can't remember the last time I felt okay.",
+		"It's getting harder to care.",
+		"I feel hollowed out.",
+		"Nothing feels worth it anymore.",
+		"I'm running on empty.",
+		"The dark thoughts are getting louder.",
+		"I don't like who I'm becoming.",
+		"I just want it all to stop."
+	},
+	-- critical: cruel, turned inward then outward
+	critical = {
+		"I hate myself. I really do.",
+		"I'm worthless. Everyone knows it.",
+		"I deserve every bit of this.",
+		"There's something rotten inside me.",
+		"I want to hurt something. Anything.",
+		"People are parasites. All of them.",
+		"I'm so tired of being afraid of them.",
+		"They'd be better off without me. Or I'd be better off without them.",
+		"I keep imagining my hands around something fragile.",
+		"The anger feels better than the sadness."
+	},
+	-- zero: violent, glitching rapidly
+	zero = {
+		"TEAR THEM APART.",
+		"I WANT TO WATCH THEM BREAK.",
+		"RIP. TEAR. UNTIL IT'S QUIET.",
+		"THEY ALL NEED TO STOP BREATHING.",
+		"I'LL PAINT THE WALLS WITH THEM.",
+		"SKIN THEM. ALL OF THEM.",
+		"I CAN HEAR THEIR BONES ALREADY.",
+		"MAKE THEM SCREAM. MAKE IT STOP.",
+		"NOTHING LEFT. NOTHING LEFT. NOTHING LEFT.",
+		"I AM THE THING IN THE DARK NOW.",
+		"BLOOD FOR THE QUIET. BLOOD FOR THE QUIET.",
+		"THEY LOOK SO SOFT. SO EASY TO OPEN."
+	}
+}
+
+-- pick the phrase band for a mentality value
+function ix.survival.GetMentalBand(mentality)
+	if (mentality <= 0) then
+		return "zero"
+	elseif (mentality <= ix.config.Get("mentalityCritical", 15)) then
+		return "critical"
+	elseif (mentality < 20) then
+		return "low"
+	elseif (mentality < 40) then
+		return "off"
+	elseif (mentality < 60) then
+		return "good"
+	else
+		return "great"
+	end
+end
+
 function ix.survival.GetMentalState(client)
-	local mentality = client:GetNetVar("mentality")
+	local character = client:GetCharacter()
+	local mentality = character and character.GetMentality and character:GetMentality()
 
 	if (mentality == nil) then
-		return "I'm feeling good."
+		mentality = 100
 	end
 
 	mentality = ix.survival.Clamp(mentality)
 
-	if (mentality >= 80) then
-		return "I'm feeling great."
-	elseif (mentality >= 60) then
+	local band = ix.survival.GetMentalBand(mentality)
+	local pool = ix.survival.mentalPhrases[band]
+
+	if (!pool or #pool == 0) then
 		return "I'm feeling good."
-	elseif (mentality >= 40) then
-		return "I'm feeling a bit off."
-	elseif (mentality >= 20) then
-		return "I'm feeling pretty low."
-	else
-		return "I'm feeling terrible."
 	end
+
+	-- rotate through the pool over time. at zero the text glitches between
+	-- phrases many times a second; otherwise it drifts slowly.
+	local interval = (band == "zero") and 0.09 or 3.5
+	local index = math.floor(RealTime() / interval) % #pool + 1
+
+	return pool[index]
 end
 
 -- mental state color: same green/yellow/orange/red ramp as limb health.
 function ix.survival.GetMentalColor(client)
-	local mentality = client:GetNetVar("mentality")
+	local character = client:GetCharacter()
+	local mentality = character and character.GetMentality and character:GetMentality()
 
 	if (mentality == nil) then
 		mentality = 100
@@ -295,3 +391,15 @@ end
 
 -- furniture resting (beds/sofas): shared enter/exit logic
 ix.util.Include("sh_furniture.lua")
+
+-- mentality: mental state erosion from isolation, stress and violence
+ix.util.Include("sh_mentality.lua")
+
+-- need warning pings + eating/drinking sounds (gendered yawns/coughs)
+ix.util.Include("sh_sounds.lua")
+
+-- screen effects: hunger/thirst motion blur + fatigue eye-blinks (client)
+ix.util.Include("cl_effects.lua")
+
+-- mentality effects: desaturation, blur, dread sounds, crying loop, shake
+ix.util.Include("cl_mentality_effects.lua")

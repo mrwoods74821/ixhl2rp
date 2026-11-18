@@ -12,4 +12,6 @@ ITEM.thirst = 25
 ITEM.fatigue = -12
 ITEM.health = 0
 ITEM.stamina = 0
+-- strong beer: a heavier mood penalty than regular beer
+ITEM.mentality = -5
 ITEM.consumeSound = "npc/barnacle/barnacle_gulp2.wav"

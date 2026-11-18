@@ -12,4 +12,6 @@ ITEM.thirst = 25
 ITEM.fatigue = -10
 ITEM.health = 0
 ITEM.stamina = 0
+-- alcohol dulls the mood: net mentality loss per serving despite the thirst it quenches
+ITEM.mentality = -4
 ITEM.consumeSound = "npc/barnacle/barnacle_gulp2.wav"

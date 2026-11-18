@@ -13,4 +13,6 @@ ITEM.thirst = 45
 ITEM.fatigue = 0
 ITEM.health = 4
 ITEM.stamina = 15
+-- Combine-issued ration water: sustains the body but dulls the mind
+ITEM.mentality = -7
 ITEM.consumeSound = "npc/barnacle/barnacle_gulp2.wav"

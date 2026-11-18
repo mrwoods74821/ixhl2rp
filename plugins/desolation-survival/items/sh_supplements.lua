@@ -12,4 +12,6 @@ ITEM.thirst = -12
 ITEM.fatigue = 0
 ITEM.health = 15
 ITEM.stamina = 30
+-- Combine nutrient paste: keeps you alive, slightly numbing to the mind
+ITEM.mentality = -4
 ITEM.consumeSound = "npc/barnacle/barnacle_crunch2.wav"
