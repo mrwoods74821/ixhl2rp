@@ -13,6 +13,36 @@ ix.clothing = ix.clothing or {}
 -- poor eyesight: glasses-wearers get a blurry screen without eyewear (client)
 ix.util.Include("cl_eyesight.lua")
 
+-- resolve a clothing bodyGroups key to a bodygroup index on the client's
+-- current model. numeric keys are indices; string keys are group names.
+-- the pandafishizens models name the head group "headgear" while items
+-- were authored with "head", so a small alias table bridges the gap.
+ix.clothing.bodygroupAliases = {
+	head = "headgear"
+}
+
+function ix.clothing.ResolveBodygroup(client, key)
+	if (isnumber(key)) then
+		return key
+	end
+
+	if (!isstring(key)) then
+		return -1
+	end
+
+	local index = client:FindBodygroupByName(key)
+
+	if (index == -1) then
+		local alias = ix.clothing.bodygroupAliases[key:lower()]
+
+		if (alias) then
+			index = client:FindBodygroupByName(alias)
+		end
+	end
+
+	return index
+end
+
 if (SERVER) then
 	-- gather every equipped clothing item in the character's inventory,
 	-- sorted deterministically (slot then uniqueID) so layering is stable.
@@ -89,7 +119,7 @@ if (SERVER) then
 
 			if (istable(item.bodyGroups)) then
 				for name, value in pairs(item.bodyGroups) do
-					local index = isnumber(name) and name or client:FindBodygroupByName(name)
+					local index = ix.clothing.ResolveBodygroup(client, name)
 
 					if (index and index > -1) then
 						client:SetBodygroup(index, value)
@@ -105,7 +135,7 @@ if (SERVER) then
 
 				if (istable(dynamic)) then
 					for name, value in pairs(dynamic) do
-						local index = isnumber(name) and name or client:FindBodygroupByName(name)
+						local index = ix.clothing.ResolveBodygroup(client, name)
 
 						if (index and index > -1) then
 							client:SetBodygroup(index, value)
