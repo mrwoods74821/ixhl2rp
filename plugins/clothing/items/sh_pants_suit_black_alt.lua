@@ -1,0 +1,14 @@
+ITEM.name = "Black Suit Pants (Alt)"
+ITEM.description = "A pair of black suit pants of a different cut."
+ITEM.category = "Clothing"
+ITEM.model = "models/props_junk/cardboard_box002a.mdl"
+ITEM.width = 1
+ITEM.height = 1
+ITEM.base = "base_clothing"
+
+ITEM.slot = "legs"
+
+-- legs bodygroup value 19
+ITEM.bodyGroups = {
+	["legs"] = 19
+}
