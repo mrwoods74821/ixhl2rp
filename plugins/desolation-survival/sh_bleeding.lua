@@ -24,6 +24,18 @@ ix.limb.bleedTypes = {
 	club = {intensity = 1, duration = 45}
 }
 
+-- bleed drain weight per limb: extremities bleed less dangerously than the
+-- core. head is the worst, chest/stomach middling, arms and legs least.
+ix.limb.bleedWeights = {
+	[HITGROUP_HEAD] = 1.5,
+	[HITGROUP_CHEST] = 1.0,
+	[HITGROUP_STOMACH] = 0.9,
+	[HITGROUP_LEFTARM] = 0.5,
+	[HITGROUP_RIGHTARM] = 0.5,
+	[HITGROUP_LEFTLEG] = 0.55,
+	[HITGROUP_RIGHTLEG] = 0.55
+}
+
 if (SERVER) then
 	-- start (or worsen) bleeding on a limb. re-hits refresh the clock and
 	-- keep the strongest intensity.
@@ -153,9 +165,11 @@ if (SERVER) then
 					bChanged = true
 				else
 					-- drain ramps from 50% to 150% of intensity over the
-					-- wound's lifetime: untreated bleeding gets worse
+					-- wound's lifetime, scaled by how dangerous this limb is
+					-- to bleed from (head worst, extremities least)
 					local progress = elapsed / wound.duration
-					totalDamage = totalDamage + wound.intensity * (0.5 + progress)
+					local weight = ix.limb.bleedWeights[hitGroup] or 1.0
+					totalDamage = totalDamage + wound.intensity * (0.5 + progress) * weight
 				end
 			end
 
