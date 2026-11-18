@@ -1,20 +1,23 @@
 -- ---------------------------------------------------------------------------
 -- poor eyesight (client): characters created with the EYESIGHT checkbox
 -- (glasses bodygroup > 0 in the stored creation groups) need their glasses.
--- while no eyes-slot item is equipped, the screen blurs. putting glasses
+-- while no eyes-slot item is equipped, the screen is genuinely out of focus
+-- (pp/blurscreen defocus passes, works even standing still). putting glasses
 -- (or goggles/sunglasses) back on clears it.
 -- ---------------------------------------------------------------------------
 ix.config.Add("clothingEyesightBlur", true, "Whether characters who need glasses get a blurry screen without eyewear.", nil, {
 	category = "clothing"
 })
-ix.config.Add("clothingEyesightBlurStrength", 0.55, "Motion blur strength while a glasses-wearer has no eyewear equipped.", nil, {
-	data = {min = 0, max = 1, decimals = 2},
+ix.config.Add("clothingEyesightBlurStrength", 6, "Defocus blur strength while a glasses-wearer has no eyewear equipped.", nil, {
+	data = {min = 0, max = 20, decimals = 1},
 	category = "clothing"
 })
 
 if (!CLIENT) then
 	return
 end
+
+local blurMat = Material("pp/blurscreen")
 
 -- does this character require glasses? read the creation bodygroups: the
 -- glasses group (matched by name on the character model) with submodel > 0.
@@ -60,7 +63,7 @@ local function HasEyewear(character)
 	return false
 end
 
-local eyesightBlur = 0 -- eased current DrawAlpha
+local eyesightBlur = 0 -- eased current blur strength
 
 hook.Add("RenderScreenspaceEffects", "ixClothingEyesightBlur", function()
 	if (!ix.config.Get("clothingEyesightBlur", true) or !ix.config.Get("clothingSystem", true)) then
@@ -74,12 +77,23 @@ hook.Add("RenderScreenspaceEffects", "ixClothingEyesightBlur", function()
 	local target = 0
 
 	if (character and client:Alive() and RequiresGlasses(character) and !HasEyewear(character)) then
-		target = ix.config.Get("clothingEyesightBlurStrength", 0.55)
+		target = ix.config.Get("clothingEyesightBlurStrength", 6)
 	end
 
-	eyesightBlur = math.Approach(eyesightBlur, target, FrameTime() * 1.5)
+	eyesightBlur = math.Approach(eyesightBlur, target, FrameTime() * 8)
 
-	if (eyesightBlur > 0.005) then
-		DrawMotionBlur(0.2, eyesightBlur, 0.01)
+	if (eyesightBlur > 0.05) then
+		-- real defocus: capture the scene and draw it back through the
+		-- blurscreen shader in several passes of increasing radius
+		render.UpdateScreenEffectTexture()
+
+		surface.SetMaterial(blurMat)
+		surface.SetDrawColor(255, 255, 255, 255)
+
+		for i = 1, 3 do
+			blurMat:SetFloat("$blur", (i / 3) * eyesightBlur)
+			blurMat:Recompute()
+			surface.DrawTexturedRect(0, 0, ScrW(), ScrH())
+		end
 	end
 end)
