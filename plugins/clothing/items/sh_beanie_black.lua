@@ -1,0 +1,14 @@
+ITEM.name = "Black Beanie"
+ITEM.description = "A black knit beanie."
+ITEM.category = "Clothing"
+ITEM.model = "models/props_junk/cardboard_box003a.mdl"
+ITEM.width = 1
+ITEM.height = 1
+ITEM.base = "base_clothing"
+
+ITEM.slot = "head"
+
+-- head bodygroup value 3
+ITEM.bodyGroups = {
+	["head"] = 3
+}
