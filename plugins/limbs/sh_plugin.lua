@@ -8,6 +8,10 @@ ix.config.Add("limbDamageSystem", true, "Whether or not the limb damage system i
 	category = "desolation"
 })
 
+ix.config.Add("limbDebug", false, "Log limb damage classification to the server console for debugging.", nil, {
+	category = "desolation"
+})
+
 ix.limb = ix.limb or {}
 
 -- Clockwork's bone -> hitgroup map (sh_limb.lua)
@@ -54,18 +58,25 @@ function ix.limb.GetColor(health)
 	end
 end
 
--- health -> condition word for the status tooltip. thresholds match the
--- color ramp so word and color always agree. survival conditions (bleeding,
--- infected, etc.) will prepend here as those systems land.
+-- health -> condition word for the status tooltip. fine-grained bands so
+-- even light weapon damage registers a visible change (a pistol hit does
+-- ~16 limb damage). survival conditions (bleeding, infected, etc.) prepend
+-- in the tooltip separately.
 function ix.limb.GetStatusWord(health)
-	if (health > 75) then
+	if (health >= 100) then
 		return "Healthy"
-	elseif (health > 50) then
+	elseif (health >= 90) then
+		return "Scratched"
+	elseif (health >= 75) then
 		return "Bruised"
-	elseif (health > 25) then
+	elseif (health >= 50) then
+		return "Wounded"
+	elseif (health >= 25) then
 		return "Injured"
-	else
+	elseif (health > 0) then
 		return "Mangled"
+	else
+		return "Destroyed"
 	end
 end
 
@@ -182,6 +193,19 @@ if (SERVER) then
 			return
 		end
 
+		-- diagnostics: ix_limb_debug 1 logs each damage event's classification
+		local bDebug = ix.config.Get("limbDebug", false)
+
+		if (bDebug) then
+			print(string.format("[limb] damage=%.1f bullet=%s club=%s slash=%s fall=%s lastHit=%s",
+				damage,
+				tostring(damageInfo:IsBulletDamage()),
+				tostring(damageInfo:IsDamageType(DMG_CLUB)),
+				tostring(damageInfo:IsDamageType(DMG_SLASH)),
+				tostring(damageInfo:IsFallDamage()),
+				tostring(entity:LastHitGroup())))
+		end
+
 		if (damageInfo:IsFallDamage()) then
 			ix.limb.TakeDamage(entity, HITGROUP_RIGHTLEG, damage)
 			ix.limb.TakeDamage(entity, HITGROUP_LEFTLEG, damage)
@@ -192,6 +216,10 @@ if (SERVER) then
 		local bLimbDamage = damageInfo:IsBulletDamage() or damageInfo:IsDamageType(DMG_CLUB) or damageInfo:IsDamageType(DMG_SLASH)
 
 		if (!bLimbDamage) then
+			if (bDebug) then
+				print("[limb] skipped: damage type not bullet/club/slash")
+			end
+
 			return
 		end
 
@@ -209,6 +237,8 @@ if (SERVER) then
 
 			if (overflow > 0) then
 				ix.limb.TakeDamage(entity, hitGroup, overflow * 2)
+			elseif (bDebug) then
+				print("[limb] fully absorbed by armor " .. armor)
 			end
 		else
 			ix.limb.TakeDamage(entity, hitGroup, damage * 2)
@@ -248,3 +278,6 @@ else
 		return 100 - ix.limb.GetDamage(hitGroup)
 	end
 end
+
+-- bleeding wounds (shared logic + client alert icon)
+ix.util.Include("sh_bleeding.lua")

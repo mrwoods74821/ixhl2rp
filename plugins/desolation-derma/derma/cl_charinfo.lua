@@ -168,8 +168,17 @@ function PANEL:Init()
 		for _, hitGroup in ipairs(order) do
 			local health = ix.limb.GetHealth(hitGroup)
 			local row = tooltip:AddRow("limb" .. hitGroup)
-			row:SetText(ix.limb.names[hitGroup] .. ": " .. ix.limb.GetStatusWord(health))
-			row:SetTextColor(ix.limb.GetColor(health))
+
+			-- while bleeding, the limb shows BLEEDING in red instead of its
+			-- condition word; once it stops, the condition word returns
+			if (ix.limb.IsBleeding and ix.limb.IsBleeding(hitGroup)) then
+				row:SetText(ix.limb.names[hitGroup] .. ": BLEEDING")
+				row:SetTextColor(Color(222, 57, 57))
+			else
+				row:SetText(ix.limb.names[hitGroup] .. ": " .. ix.limb.GetStatusWord(health))
+				row:SetTextColor(ix.limb.GetColor(health))
+			end
+
 			row:SizeToContents()
 		end
 
