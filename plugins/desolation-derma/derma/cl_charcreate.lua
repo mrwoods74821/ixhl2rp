@@ -889,7 +889,7 @@ end
 -- hands/gloves and any other group are intentionally excluded.
 ix.cw = ix.cw or {}
 ix.cw.clothingAllow = {
-	torso = {0, 7},
+	torso = {0, 8},
 	legs = {0, 1, 4, 10, 11}
 }
 
