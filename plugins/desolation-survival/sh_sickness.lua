@@ -439,4 +439,87 @@ else
 	if (IsValid(ix.gui.bars) and ix.gui.bars.AddAlert) then
 		ix.gui.bars:AddAlert("sickness", def.material, def.thresholds, def.GetValue, def.order, def.persistent)
 	end
-end
+
+	-- sickness blur waves: while sick, occasional waves of motion blur swell
+	-- in and fade out. never constant or permanent — long clear gaps between
+	-- waves, and nothing at all once you're no longer sick.
+	ix.config.Add("sicknessBlur", true, "Whether sickness causes occasional waves of motion blur.", nil, {
+		category = "desolation"
+	})
+	ix.config.Add("sicknessBlurGapMin", 20, "Minimum seconds between sickness blur waves.", nil, {
+		data = {min = 1, max = 300, decimals = 0},
+		category = "desolation"
+	})
+	ix.config.Add("sicknessBlurGapMax", 60, "Maximum seconds between sickness blur waves.", nil, {
+		data = {min = 1, max = 600, decimals = 0},
+		category = "desolation"
+	})
+
+	local nextWave = 0     -- RealTime() when the next wave may start
+	local waveStart = 0    -- 0 = no wave running, else wave start time
+	local waveLength = 0
+	local wavePeak = 0
+	local sickBlur = 0     -- eased current DrawAlpha
+
+	hook.Add("RenderScreenspaceEffects", "ixSicknessBlurWaves", function()
+		if (!ix.config.Get("sicknessBlur", true) or !ix.config.Get("sicknessSystem", true)) then
+			sickBlur = 0
+
+			return
+		end
+
+		local client = LocalPlayer()
+		local character = IsValid(client) and client:GetCharacter()
+
+		if (!character or !client:Alive()) then
+			sickBlur = 0
+			waveStart = 0
+
+			return
+		end
+
+		local sick = character:GetSick() or 0
+		local threshold = ix.config.Get("sicknessThreshold", 25)
+		local now = RealTime()
+		local target = 0
+
+		if (sick >= threshold) then
+			-- severity 0..1 from just-sick to fully sick: worse illness means
+			-- stronger waves that come a bit more often
+			local severity = math.Clamp((sick - threshold) / (100 - threshold), 0, 1)
+
+			if (waveStart <= 0 and now >= nextWave) then
+				-- start a new wave: 4-7 seconds swell/hold/fade
+				waveStart = now
+				waveLength = math.Rand(4, 7)
+				wavePeak = 0.25 + 0.35 * severity
+
+				local gapMin = ix.config.Get("sicknessBlurGapMin", 20)
+				local gapMax = ix.config.Get("sicknessBlurGapMax", 60)
+
+				nextWave = now + math.Rand(gapMin, gapMax) * (1 - 0.4 * severity)
+			end
+
+			if (waveStart > 0) then
+				local progress = (now - waveStart) / waveLength
+
+				if (progress >= 1) then
+					waveStart = 0
+				else
+					-- smooth swell and fade: sin curve 0 -> 1 -> 0
+					target = wavePeak * math.sin(progress * math.pi)
+				end
+			end
+		else
+			-- healthy: cancel any running wave and clear the schedule
+			waveStart = 0
+			nextWave = 0
+		end
+
+		sickBlur = math.Approach(sickBlur, target, FrameTime() * 0.8)
+
+		if (sickBlur > 0.005) then
+			DrawMotionBlur(0.2, sickBlur, 0.01)
+		end
+	end)
+	end
