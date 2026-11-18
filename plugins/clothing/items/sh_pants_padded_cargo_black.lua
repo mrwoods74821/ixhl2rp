@@ -18,3 +18,6 @@ ITEM.protection = {
 	[HITGROUP_LEFTLEG] = 0.15,
 	[HITGROUP_RIGHTLEG] = 0.15
 }
+
+-- insulation: warmth points toward the temperature equilibrium
+ITEM.warmth = 8

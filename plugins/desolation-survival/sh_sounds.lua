@@ -59,6 +59,13 @@ ix.survival.sounds.eat = {
 	"needs/hunger_eat_05.wav"
 }
 
+-- dehydration moans: pained citizen groans played occasionally while
+-- critically or fully dehydrated. females use a raised pitch.
+ix.survival.sounds.dehydrate = {
+	"ambient/voices/citizen_beaten3.wav",
+	"ambient/voices/citizen_beaten4.wav"
+}
+
 ix.survival.sounds.drink = {
 	"needs/thrist_drink_01.wav",
 	"needs/thrist_drink_02.wav",
@@ -106,6 +113,19 @@ function ix.survival.GetWarningSound(client, identifier)
 		end
 	else
 		soundPath = RandomFrom(pool)
+	end
+
+	return soundPath, pitch
+end
+
+-- choose a dehydration moan + pitch for a player. females get a raised
+-- pitch, same convention as the thirst coughs.
+function ix.survival.GetDehydrateSound(client)
+	local soundPath = RandomFrom(ix.survival.sounds.dehydrate)
+	local pitch = 100
+
+	if (soundPath and ix.survival.IsFemale(client)) then
+		pitch = math.random(120, 135)
 	end
 
 	return soundPath, pitch

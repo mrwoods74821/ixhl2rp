@@ -1,29 +1,14 @@
 local PLUGIN = PLUGIN
 
 -- ---------------------------------------------------------------------------
--- mentality: a 0-100 mental state that erodes under stress and isolation.
--- drains from: prolonged loneliness, rough sleeping (ground), neglected
+-- mentality: a 0-100 mental state that erodes under stress.
+-- drains from: rough sleeping (ground), neglected
 -- needs, hurting other players, taking damage (scaled by limb, head worst),
 -- and witnessing other players get hurt or die. stored as a character
 -- variable (persisted + networked to the owning client, like the needs).
 -- the F1 inner-thoughts panel logs mental-band changes as event thoughts.
 -- ---------------------------------------------------------------------------
 ix.config.Add("mentalityEnabled", true, "Whether or not the mentality system is active.", nil, {
-	category = "survival"
-})
-
--- loneliness: no other player within the radius for longer than the grace
--- period starts draining mentality, once per second.
-ix.config.Add("mentalityAloneRadius", 600, "Distance within which another player counts as company.", nil, {
-	data = {min = 100, max = 5000},
-	category = "survival"
-})
-ix.config.Add("mentalityAloneGrace", 120, "Seconds alone before mentality starts draining.", nil, {
-	data = {min = 0, max = 3600},
-	category = "survival"
-})
-ix.config.Add("mentalityAloneRate", 0.5, "Mentality lost per minute while lonely (after the grace period).", nil, {
-	data = {min = 0, max = 20, decimals = 2},
 	category = "survival"
 })
 
@@ -71,15 +56,20 @@ ix.config.Add("mentalityWitnessDeathPenalty", 8, "Mentality lost when you see an
 })
 
 -- recovery: company, proper sleep, and eating/drinking restore mentality.
+-- proper sleep (bed/sofa) is the fastest way to recover.
+ix.config.Add("mentalityCompanyRadius", 600, "Distance within which another player counts as company.", nil, {
+	data = {min = 100, max = 5000},
+	category = "survival"
+})
 ix.config.Add("mentalityCompanyRate", 0.6, "Mentality restored per minute while another player is nearby.", nil, {
 	data = {min = 0, max = 20, decimals = 2},
 	category = "survival"
 })
-ix.config.Add("mentalitySleepBedRate", 1.5, "Mentality restored per minute sleeping on a bed.", nil, {
+ix.config.Add("mentalitySleepBedRate", 5, "Mentality restored per minute sleeping on a bed.", nil, {
 	data = {min = 0, max = 20, decimals = 2},
 	category = "survival"
 })
-ix.config.Add("mentalitySleepSofaRate", 0.8, "Mentality restored per minute sleeping on a sofa.", nil, {
+ix.config.Add("mentalitySleepSofaRate", 3, "Mentality restored per minute sleeping on a sofa.", nil, {
 	data = {min = 0, max = 20, decimals = 2},
 	category = "survival"
 })
@@ -242,16 +232,12 @@ if (SERVER) then
 			return
 		end
 
-		local aloneRadius = ix.config.Get("mentalityAloneRadius", 600)
-		local aloneGrace = ix.config.Get("mentalityAloneGrace", 120)
-		local aloneRate = ix.config.Get("mentalityAloneRate", 0.5) / 60
 		local groundRate = ix.config.Get("mentalityGroundSleepRate", 0.8) / 60
 		local needThreshold = ix.config.Get("mentalityNeedThreshold", 25)
 		local needRate = ix.config.Get("mentalityNeedRate", 0.4) / 60
 		local companyRate = ix.config.Get("mentalityCompanyRate", 0.6) / 60
 		local sleepBedRate = ix.config.Get("mentalitySleepBedRate", 1.5) / 60
 		local sleepSofaRate = ix.config.Get("mentalitySleepSofaRate", 0.8) / 60
-		local now = CurTime()
 
 		for _, client in ipairs(player.GetAll()) do
 			local character = client:GetCharacter()
@@ -262,23 +248,9 @@ if (SERVER) then
 
 			local delta = 0
 
-			-- company restores mentality; loneliness drains it after a grace
-			if (HasCompany(client, aloneRadius)) then
-				client.ixAloneSince = nil
-				client.ixLonelyThoughtAt = nil
+			-- company restores mentality; being alone is neutral
+			if (HasCompany(client, ix.config.Get("mentalityCompanyRadius", 600))) then
 				delta = delta + companyRate
-			else
-				client.ixAloneSince = client.ixAloneSince or now
-
-				if (now - client.ixAloneSince >= aloneGrace) then
-					delta = delta - aloneRate
-
-					-- a lonely thought now and then while isolated (not every tick)
-					if (!client.ixLonelyThoughtAt or now >= client.ixLonelyThoughtAt) then
-						ix.thoughts.SendEvent(client, "lonely", character:GetMentality())
-						client.ixLonelyThoughtAt = now + math.Rand(45, 90)
-					end
-				end
 			end
 
 			-- sleep: beds/sofas restore mentality, the ground wears on you
@@ -344,7 +316,13 @@ if (SERVER) then
 			local scale = ix.config.Get("mentalityDamageScale", 0.15)
 
 			ix.mentality.Adjust(entity, -damage * scale * weight)
-			ix.thoughts.SendEvent(entity, "hurt", entity:Health())
+			ix.thoughts.OnHurt(entity, damageInfo)
+		elseif (damageInfo:IsDamageType(DMG_BURN) or damageInfo:IsDamageType(DMG_SLOWBURN)
+			or damageInfo:IsDamageType(DMG_RADIATION) or damageInfo:IsDamageType(DMG_POISON)
+			or damageInfo:IsDamageType(DMG_ACID)) then
+			-- environmental fire/toxic ticks are self-attributed; they still
+			-- deserve a thought (no mental toll: hazards wear you via alerts)
+			ix.thoughts.OnHurt(entity, damageInfo)
 		end
 
 		-- nearby players witness the suffering

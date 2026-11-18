@@ -8,6 +8,9 @@ ITEM.base = "base_clothing"
 
 ITEM.slot = "torso"
 
+-- insulation: basic clothing keeps a little body heat in
+ITEM.warmth = 5
+
 -- torso bodygroup (index 0) value 7
 ITEM.bodyGroups = {
 	[0] = 7

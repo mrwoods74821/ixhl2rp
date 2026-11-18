@@ -12,3 +12,6 @@ ITEM.slot = "head"
 ITEM.bodyGroups = {
 	["head"] = 9
 }
+
+-- insulation: warmth points toward the temperature equilibrium
+ITEM.warmth = 0

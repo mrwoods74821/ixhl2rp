@@ -22,14 +22,70 @@ ITEM.replacement = nil
 ITEM.skin = nil
 ITEM.subMaterials = nil
 
--- inventory icon: green square while equipped
+-- inventory icon: green square while equipped; corner marks for hygiene
+-- state (blue = soaking wet, orange = fresh from the dryer, brown = dirty)
 if (CLIENT) then
 	function ITEM:PaintOver(item, w, h)
 		if (item:GetData("equip")) then
 			surface.SetDrawColor(110, 255, 110, 100)
 			surface.DrawRect(w - 14, h - 14, 8, 8)
 		end
+
+		if (ix.hygiene) then
+			local wetness = ix.hygiene.GetWetness(item)
+
+			if (wetness > 0) then
+				-- blue mark, stronger the wetter it is
+				surface.SetDrawColor(90, 160, 255, 80 + wetness * 1.5)
+				surface.DrawRect(6, h - 14, 8, 8)
+			elseif (ix.hygiene.IsFresh(item)) then
+				surface.SetDrawColor(255, 190, 90, 160)
+				surface.DrawRect(6, h - 14, 8, 8)
+			else
+				local dirt = ix.hygiene.GetDirt(item)
+
+				if (dirt >= 10) then
+					-- brown mark, stronger the dirtier it is
+					surface.SetDrawColor(140, 100, 60, 60 + dirt * 1.6)
+					surface.DrawRect(6, h - 14, 8, 8)
+				end
+			end
+		end
 	end
+end
+
+-- hygiene state shows in the name with graded levels: wetness first
+-- (Soaking/Wet/Damp), then freshness, then dirt (Filthy/Dirty/Grimy/Worn).
+function ITEM:GetName()
+	local name = self.name
+
+	if (ix.hygiene) then
+		local wetness = ix.hygiene.GetWetness(self)
+
+		if (wetness >= 75) then
+			return name .. " (Soaking)"
+		elseif (wetness >= 40) then
+			return name .. " (Wet)"
+		elseif (wetness >= 10) then
+			return name .. " (Damp)"
+		elseif (ix.hygiene.IsFresh(self)) then
+			return name .. " (Fresh)"
+		end
+
+		local dirt = ix.hygiene.GetDirt(self)
+
+		if (dirt >= 80) then
+			return name .. " (Filthy)"
+		elseif (dirt >= 50) then
+			return name .. " (Dirty)"
+		elseif (dirt >= 25) then
+			return name .. " (Grimy)"
+		elseif (dirt >= 10) then
+			return name .. " (Worn)"
+		end
+	end
+
+	return name
 end
 
 -- is another item already worn in this item's slot? returns that item or nil.

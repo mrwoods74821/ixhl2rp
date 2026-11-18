@@ -17,3 +17,6 @@ ITEM.bodyGroups = {
 ITEM.protection = {
 	[HITGROUP_HEAD] = 0.35
 }
+
+-- insulation: warmth points toward the temperature equilibrium
+ITEM.warmth = 0

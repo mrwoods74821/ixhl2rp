@@ -159,16 +159,42 @@ function PANEL:Init()
 			local health = ix.limb.GetHealth(hitGroup)
 			local row = collector("limb" .. hitGroup)
 
-			-- while bleeding, the limb shows BLEEDING in red instead of its
-			-- condition word; once it stops, the condition word returns
+			-- the limb's status word reflects its current state, in priority
+			-- order: BLEEDING > BANDAGED > conditions (FROSTBITE/BURNT/INFECTED)
+			-- > the normal health word (Good/Wounded/...). multiple conditions
+			-- are joined with " & ".
+			local statusWord
+			local statusColor
+
 			if (ix.limb.IsBleeding and ix.limb.IsBleeding(hitGroup)) then
-				row:SetText(ix.limb.names[hitGroup] .. ": BLEEDING")
-				row:SetTextColor(Color(222, 57, 57))
+				statusWord = "Bleeding"
+				statusColor = Color(222, 57, 57)
+			elseif (ix.limb.IsBandaged and ix.limb.IsBandaged(hitGroup)) then
+				statusWord = "Bandaged"
+				statusColor = Color(120, 220, 120)
 			else
-				row:SetText(ix.limb.names[hitGroup] .. ": " .. ix.limb.GetStatusWord(health))
-				row:SetTextColor(ix.limb.GetColor(health))
+				local present = ix.limb.GetConditions and ix.limb.GetConditions(hitGroup) or {}
+
+				if (#present > 0) then
+					local labels = {}
+
+					for _, condition in ipairs(present) do
+						local meta = ix.limb.conditions[condition]
+						labels[#labels + 1] = meta and meta.label or (condition:sub(1, 1):upper() .. condition:sub(2))
+					end
+
+					statusWord = table.concat(labels, " & ")
+					-- color by the first (highest-priority) condition
+					local firstMeta = ix.limb.conditions[present[1]]
+					statusColor = firstMeta and firstMeta.color or ix.limb.GetColor(health)
+				else
+					statusWord = ix.limb.GetStatusWord(health)
+					statusColor = ix.limb.GetColor(health)
+				end
 			end
 
+			row:SetText(ix.limb.names[hitGroup] .. ": " .. statusWord)
+			row:SetTextColor(statusColor)
 			row:SizeToContents()
 		end
 
@@ -184,6 +210,52 @@ function PANEL:Init()
 			return tooltip:AddRow(id)
 		end)
 	end)
+
+	-- right-click the limb diagram: list bandaged limbs so a healed one's
+	-- bandage can be removed (comes back dirty). still-healing limbs show
+	-- their progress and can't be removed yet.
+	self.limbPanel.OnMousePressed = function(panel, code)
+		if (code != MOUSE_RIGHT) then
+			return
+		end
+
+		local character = LocalPlayer():GetCharacter()
+
+		if (!character) then
+			return
+		end
+
+		local bandaged = character:GetData("limbBandaged", {})
+
+		if (!next(bandaged)) then
+			return
+		end
+
+		local menu = DermaMenu()
+		local order = {HITGROUP_HEAD, HITGROUP_CHEST, HITGROUP_STOMACH,
+			HITGROUP_LEFTARM, HITGROUP_RIGHTARM, HITGROUP_LEFTLEG, HITGROUP_RIGHTLEG}
+		local bAny = false
+
+		for _, hitGroup in ipairs(order) do
+			if (bandaged[hitGroup]) then
+				local health = ix.limb.GetHealth(hitGroup)
+				local healed = health >= 100
+				local label = ix.limb.names[hitGroup] .. (healed and " — remove bandage" or " — remove early (may re-bleed, " .. math.floor(health) .. "% healed)")
+
+				local option = menu:AddOption(label, function()
+					ix.limb.RequestRemoveBandage(hitGroup)
+					surface.PlaySound("buttons/button14.wav")
+				end)
+
+				option:SetImage(healed and "icon16/heart_delete.png" or "icon16/heart.png")
+				bAny = true
+			end
+		end
+
+		if (bAny) then
+			menu:Open()
+		end
+	end
 
 	-- live refresh: Helix builds the tooltip once on hover and never updates
 	-- it, so limb/mental changes only show after re-hovering. find the open

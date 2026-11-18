@@ -2,7 +2,7 @@ local PLUGIN = PLUGIN
 
 PLUGIN.name = "Desolation Survival"
 PLUGIN.author = "Mr. Woods"
-PLUGIN.description = "Hunger, thirst and fatigue survival needs with a configurable consumable item base."
+PLUGIN.description = "Survival needs, mentality, temperature, hygiene, limb damage and bleeding."
 
 -- ---------------------------------------------------------------------------
 -- configuration
@@ -42,13 +42,18 @@ ix.config.Add("survivalSleepGroundRate", 0.6, "Fatigue points restored per minut
 	category = "survival"
 })
 
--- damage per second applied when a need is fully depleted
-ix.config.Add("survivalStarveDamage", 1, "Health lost per second while starving (hunger at 0).", nil, {
-	data = {min = 0, max = 20, decimals = 2},
+-- dehydration moans: pained groans played occasionally while critically or
+-- fully dehydrated. the critical threshold is where moaning begins.
+ix.config.Add("survivalDehydrateCritical", 10, "Thirst level at or below which dehydration moans can play.", nil, {
+	data = {min = 0, max = 100, decimals = 0},
 	category = "survival"
 })
-ix.config.Add("survivalDehydrateDamage", 1.5, "Health lost per second while dehydrated (thirst at 0).", nil, {
-	data = {min = 0, max = 20, decimals = 2},
+ix.config.Add("survivalDehydrateMoanChance", 0.04, "Per-second chance of a dehydration moan while critically dehydrated.", nil, {
+	data = {min = 0, max = 1, decimals = 3},
+	category = "survival"
+})
+ix.config.Add("survivalDehydrateMoanGap", 12, "Minimum seconds between dehydration moans for one player.", nil, {
+	data = {min = 0, max = 120, decimals = 0},
 	category = "survival"
 })
 
@@ -136,6 +141,9 @@ if (SERVER) then
 		return value
 	end
 
+	-- per-player next-allowed time for a dehydration moan
+	local nextDehydrateMoan = {}
+
 	-- -----------------------------------------------------------------------
 	-- death reset: dying clears all survival statuses back to a fresh start.
 	-- hunger 70, thirst 60, fatigue 80, mentality 100. (limb damage and
@@ -164,8 +172,11 @@ if (SERVER) then
 			character:SetMentality(100)
 		end
 
-		-- clear loneliness tracking so the grace period starts fresh
-		client.ixAloneSince = nil
+		nextDehydrateMoan[client] = nil
+	end)
+
+	hook.Add("PlayerDisconnected", "ixSurvivalMoanCleanup", function(client)
+		nextDehydrateMoan[client] = nil
 	end)
 
 	-- -----------------------------------------------------------------------
@@ -179,8 +190,6 @@ if (SERVER) then
 		local hungerRate = ix.config.Get("survivalHungerRate", 0.16) / 60
 		local thirstRate = ix.config.Get("survivalThirstRate", 0.4) / 60
 		local fatigueRate = ix.config.Get("survivalFatigueRate", 0.2) / 60
-		local starveDamage = ix.config.Get("survivalStarveDamage", 1)
-		local dehydrateDamage = ix.config.Get("survivalDehydrateDamage", 1.5)
 
 		-- sleep regen per second, keyed by surface (bed > sofa > ground)
 		local sleepRates = {
@@ -199,7 +208,30 @@ if (SERVER) then
 			ix.survival.Replenish(client, "hunger", -hungerRate)
 			ix.survival.Replenish(client, "thirst", -thirstRate)
 
-			-- fatigue drains while awake; sleeping restores it by surface quality
+			-- occasional pained moan while critically or fully dehydrated.
+			-- emitted from the player at proximity range so nearby players
+			-- hear it; females get a raised pitch.
+			local thirst = character:GetThirst() or 100
+			local critical = ix.config.Get("survivalDehydrateCritical", 10)
+
+			if (thirst <= critical and ix.survival.GetDehydrateSound) then
+				local now = CurTime()
+
+				if ((!nextDehydrateMoan[client] or now >= nextDehydrateMoan[client])
+					and math.Rand(0, 1) < ix.config.Get("survivalDehydrateMoanChance", 0.04)) then
+					nextDehydrateMoan[client] = now + ix.config.Get("survivalDehydrateMoanGap", 12)
+
+					local soundPath, pitch = ix.survival.GetDehydrateSound(client)
+
+					if (soundPath) then
+						client:EmitSound(soundPath, ix.survival.sounds.levelNeed, pitch, 0.8)
+					end
+				end
+			end
+
+			-- fatigue drains while awake; sleeping restores it by surface quality.
+			-- being too cold or too warm halves the drain: you can't fall
+			-- asleep when you're uncomfortable.
 			local sleepSurface = client:GetNetVar("ixSleeping")
 
 			if (sleepSurface) then
@@ -210,30 +242,31 @@ if (SERVER) then
 					ix.furniture.Exit(client)
 				end
 			else
-				ix.survival.Replenish(client, "fatigue", -fatigueRate)
+				local awakeRate = fatigueRate
+
+				if (ix.temperature and character.GetTemperature) then
+					local warmth = character:GetTemperature() or 50
+
+					if (ix.temperature.IsUncomfortable(warmth) and ix.config.Get("temperatureEnabled", true)) then
+						awakeRate = awakeRate * ix.config.Get("temperatureFatigueSlow", 0.5)
+					end
+				end
+
+				ix.survival.Replenish(client, "fatigue", -awakeRate)
 			end
 
-			-- depleted needs hurt; combine factions are exempt (sustained by implants)
+			-- fully depleted hunger or thirst kills outright; combine factions
+			-- are exempt (sustained by implants)
 			if (!client:IsCombine()) then
-				local damage = 0
-
-				if (character:GetHunger() <= 0) then
-					damage = damage + starveDamage
-				end
-
-				if (character:GetThirst() <= 0) then
-					damage = damage + dehydrateDamage
-				end
-
-				if (damage > 0) then
-					client:TakeDamage(damage, client, client)
+				if (character:GetHunger() <= 0 or character:GetThirst() <= 0) then
+					client:Kill()
 				end
 			end
 		end
 	end)
 
 	-- fresh characters start fully sated/hydrated/rested
-	function PLUGIN:PlayerLoadedCharacter(client, character)
+	hook.Add("PlayerLoadedCharacter", "ixSurvivalNeedsInit", function(client, character)
 		if (character:GetHunger() == nil) then
 			character:SetHunger(100)
 		end
@@ -245,7 +278,7 @@ if (SERVER) then
 		if (character:GetFatigue() == nil) then
 			character:SetFatigue(100)
 		end
-	end
+	end)
 else
 	-- -----------------------------------------------------------------------
 	-- HUD alerts: small icons that pop in (with a side-to-side wiggle) each
@@ -319,8 +352,33 @@ ix.util.Include("sh_thoughts.lua")
 -- furniture resting (beds/sofas): shared enter/exit logic
 ix.util.Include("sh_furniture.lua")
 
--- mentality: mental state erosion from isolation, stress and violence
+-- mentality: mental state erosion from stress and violence
 ix.util.Include("sh_mentality.lua")
+
+-- limb damage: Clockwork-style per-limb wounds (F1 display)
+ix.util.Include("sh_limbs.lua")
+
+-- bleeding: limb wounds that drain health until they clot or are bandaged
+ix.util.Include("sh_bleeding.lua")
+
+-- bandages: applied to bleeding limbs, heal them, come off dirty when healed
+ix.util.Include("sh_bandages.lua")
+
+-- limb conditions: frostbite (cold), burnt (fire), infected (toxicity)
+ix.util.Include("sh_limbconditions.lua")
+
+-- sickness: illness from toxicity, infection, cold, filth and pill overdose
+ix.util.Include("sh_sickness.lua")
+
+-- hygiene: cleanliness, dirty clothing, washers and dryers.
+-- included before temperature: it reads ix.hygiene.GetItemWarmth at load.
+ix.util.Include("sh_hygiene.lua")
+
+-- temperature: body warmth from clothing insulation and shelter
+ix.util.Include("sh_temperature.lua")
+
+-- hazard alerts: burnt / toxicity icons while taking fire or toxic damage
+ix.util.Include("sh_hazards.lua")
 
 -- need warning pings + eating/drinking sounds (gendered yawns/coughs)
 ix.util.Include("sh_sounds.lua")

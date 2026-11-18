@@ -12,3 +12,6 @@ ITEM.slot = "torso"
 ITEM.bodyGroups = {
 	[0] = 35
 }
+
+-- insulation: warmth points toward the temperature equilibrium
+ITEM.warmth = 15

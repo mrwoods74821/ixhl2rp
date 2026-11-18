@@ -1,8 +1,7 @@
 local PLUGIN = PLUGIN
 
-PLUGIN.name = "Limb Damage"
-PLUGIN.author = "Mr. Woods"
-PLUGIN.description = "Clockwork-style limb damage system with an F1 character info display."
+-- limb damage: Clockwork-style limb damage system with an F1 character
+-- info display. part of the Desolation Survival plugin.
 
 ix.config.Add("limbDamageSystem", true, "Whether or not the limb damage system is active.", nil, {
 	category = "desolation"
@@ -178,7 +177,7 @@ if (SERVER) then
 	-- Clockwork CalculatePlayerDamage: bullet/club/slash damage feeds the
 	-- hit limb at 2x; fall damage hits both legs; armor absorbs the hit
 	-- until it breaks (limb damage only on the overflow, like Clockwork)
-	function PLUGIN:EntityTakeDamage(entity, damageInfo)
+	hook.Add("EntityTakeDamage", "ixLimbDamage", function(entity, damageInfo)
 		if (!IsValid(entity) or !entity:IsPlayer() or !ix.config.Get("limbDamageSystem", true)) then
 			return
 		end
@@ -243,12 +242,12 @@ if (SERVER) then
 		else
 			ix.limb.TakeDamage(entity, hitGroup, damage * 2)
 		end
-	end
+	end)
 
 	-- death clears limb damage (fresh body on respawn)
-	function PLUGIN:PlayerDeath(client)
+	hook.Add("PlayerDeath", "ixLimbDeathReset", function(client)
 		ix.limb.ResetDamage(client)
-	end
+	end)
 else
 	ix.limb.textures = {
 		["body"] = Material("desolation/limbs/body.png", "smooth"),

@@ -186,17 +186,69 @@ if (SERVER) then
 		net.Send(client)
 	end
 
-	-- event thought pools: hurt, hurting others, witnessing hurt/death, lonely
+	-- event thought pools: hurt (generic + per damage type), hurting others,
+	-- witnessing hurt/death. the hurt pools are routed by damage type so a
+	-- thought never claims something that isn't happening (no "I'm bleeding"
+	-- unless the hit actually opens a wound). every pool here fires from a
+	-- real event; there are no random idle thoughts.
 	local eventPools = {
 		hurt = {
 			"Pain shoots through me. I'm hurt.",
-			"That hit deep. I can feel it bleeding.",
 			"Something's wrong. I'm hurt bad.",
-			"I'm hit. I need to stop the bleeding.",
 			"Every breath hurts. I'm hurt.",
 			"That one tore into me. I'm not okay.",
+			"Pain's all I can think about right now.",
+			"I'm hit. I need a moment.",
+			"That landed hard. I feel it.",
+			"I'm hurt. I need to be careful."
+		},
+		-- bullets and slashes always open a wound (sh_bleeding.lua)
+		hurtBleed = {
+			"That hit deep. I can feel it bleeding.",
+			"I'm hit. I need to stop the bleeding.",
 			"I can feel the warm wetness. I'm bleeding.",
-			"Pain's all I can think about right now."
+			"It's open. I'm losing blood.",
+			"Blood's running. I need to bind it.",
+			"That tore me open. I have to stop the blood."
+		},
+		-- blunt trauma: only sometimes bleeds, so no bleeding claims here
+		hurtBlunt = {
+			"That blow landed deep. Everything aches.",
+			"I feel that in my bones. Bruised, at least.",
+			"Something cracked. I hope it's not mine.",
+			"The impact rattles me. I'm hurting.",
+			"Blunt pain, everywhere it touched.",
+			"I'm battered. That one's going to swell."
+		},
+		hurtBurn = {
+			"Fire. It's burning me.",
+			"The heat sears my skin. I need out of it.",
+			"I'm burning. I have to put it out.",
+			"Flames on me. The pain is blinding.",
+			"My skin's on fire. Get it off, get it off.",
+			"The burn goes deep. I can smell it."
+		},
+		hurtToxic = {
+			"Something toxic. I can feel it in my blood.",
+			"The air's poison. My lungs burn with it.",
+			"I've been exposed. My stomach turns.",
+			"Radiation. I can taste metal in my mouth.",
+			"Something's wrong inside me. Poison.",
+			"It's in me now. Whatever that was, it's in me."
+		},
+		hurtShock = {
+			"Electricity arcs through me. My muscles lock.",
+			"A shock jolts my whole body. I can't move right.",
+			"The current bites deep. Everything's spasming.",
+			"Shocked. My heart's racing wrong.",
+			"That voltage tore through me. I'm shaking."
+		},
+		hurtFall = {
+			"The impact jars my legs. That was a bad landing.",
+			"I hit the ground hard. My legs took it.",
+			"That fall hurt. I need a second.",
+			"Gravity won that one. My legs are screaming.",
+			"Bad landing. I feel it from my feet up."
 		},
 		hurtOther = {
 			"I hurt them. The violence sits heavy in my chest.",
@@ -228,18 +280,6 @@ if (SERVER) then
 			"One more gone. How many is that now?",
 			"They didn't deserve that. None of us do."
 		},
-		lonely = {
-			"It's just me out here. The silence is getting to me.",
-			"Nobody around. The quiet is too loud.",
-			"I could scream and nobody would hear.",
-			"Alone again. It's wearing on me.",
-			"I miss voices. Any voices.",
-			"The isolation is starting to feel like a weight.",
-			"Just me and the walls. They don't talk back.",
-			"I'd take a patrol's shout over this silence.",
-			"How long has it been since someone said my name?",
-			"The loneliness has teeth. I can feel them."
-		},
 		-- eating / drinking. {name} is replaced with the item name.
 		consumeFood = {
 			"Food. Real food. I needed this.",
@@ -254,11 +294,11 @@ if (SERVER) then
 			"My hands shake less after a few bites."
 		},
 		consumeDrink = {
-			"Water. Clean water. I'll take it.",
+			"A drink. I'll take it.",
 			"I drink too fast. I don't care.",
 			"That helps. The dryness backs off a little.",
 			"I didn't realize how thirsty I was until now.",
-			"Cold water. Feels like something normal for once.",
+			"Something to drink. Feels like something normal for once.",
 			"I ration it in my head even while I drink. Habit.",
 			"One more thing keeping me going.",
 			"The headache fades a little. Good enough."
@@ -272,17 +312,6 @@ if (SERVER) then
 			"The world softens a little. I'll take the trade.",
 			"I shouldn't. But I do.",
 			"For a little while, I don't feel like myself. That's the point."
-		},
-		-- picking an item up. {name} replaced with the item name.
-		pickup = {
-			"I'll take this. Might need it later.",
-			"Something useful. I'm not leaving it behind.",
-			"Every little bit helps. I pocket it.",
-			"You never know what you'll need. I grab it.",
-			"Mine now. Finders keepers, out here.",
-			"I check it over. Still good. I take it.",
-			"Can't afford to be picky. I take what I can.",
-			"This might keep me alive another day. I take it."
 		},
 		-- going to sleep
 		sleepStart = {
@@ -317,48 +346,6 @@ if (SERVER) then
 			"I slept like the dead. Fitting, around here.",
 			"Hours gone. I don't regret it. I needed every minute."
 		},
-		-- around other players. {name} replaced with their character name.
-		nearbyCalm = {
-			"{name}'s nearby. I'm not alone, at least.",
-			"I see {name}. Another soul getting by.",
-			"{name}'s around. It helps, a little.",
-			"I'm not the only one out here. {name}'s close.",
-			"{name}. Familiar face. That counts for something."
-		},
-		nearbyWary = {
-			"{name}'s close. I keep my distance. Can't be too careful.",
-			"I watch {name}. You never know with people anymore.",
-			"{name}'s near. I don't trust it. I don't trust anyone.",
-			"Someone's close. {name}. I stay ready.",
-			"I eye {name}. Everyone's a threat until they're not."
-		},
-		-- occasional idle thoughts, a person thinking to themselves.
-		-- calm variant for when mentality is decent.
-		idleCalm = {
-			"I wonder what's left out there. Past the city.",
-			"I try to remember before. It gets harder every day.",
-			"Some days I forget what I'm even holding on for.",
-			"I used to have plans. Now I just have the next hour.",
-			"I wonder if anyone out there is living better than this.",
-			"The Combine took so much. I'm still counting what's left.",
-			"I'd give anything for a day that felt normal.",
-			"I keep going. I don't always know why. I just do.",
-			"Sometimes I think about leaving. Then I think about where.",
-			"I miss things I can't even name anymore."
-		},
-		-- dark variant for when mentality is low.
-		idleDark = {
-			"What's the point of any of this.",
-			"I don't think I'm getting out of this. Not whole.",
-			"Every day's the same. Grey. Endless.",
-			"I'm tired of being afraid. Tired of all of it.",
-			"Nobody's coming to help. I know that now.",
-			"I look at my hands and wonder what they've done.",
-			"The city doesn't care if I live or die. Neither does anyone.",
-			"I'm just waiting for it to end. One way or another.",
-			"There's nothing left to look forward to. Just more of this.",
-			"I don't recognize myself anymore."
-		},
 		-- a need replenished enough to feel relief. muted citizen gratitude.
 		replenishHunger = {
 			"The hunger backs off. I can think again.",
@@ -391,6 +378,51 @@ if (SERVER) then
 			"The thoughts quiet down some. That's something.",
 			"I'm not so far gone right now. Good.",
 			"A little peace. It won't last, but I'll take it."
+		},
+		-- hygiene crossing down through 70%: starting to feel grimy
+		hygieneDirty = {
+			"I'm starting to feel grimy. Could use a wash.",
+			"There's a film on me. I notice it now.",
+			"I don't feel clean anymore. That's new.",
+			"The grime's building up. I should do something.",
+			"I feel a bit dirty. Not great.",
+			"Time to think about a wash, maybe."
+		},
+		-- hygiene crossing down through 40%: properly dirty
+		hygieneFilthy = {
+			"I'm filthy. I can feel it on me.",
+			"This is bad. I need to wash, soon.",
+			"I'm covered in grime. People will notice.",
+			"I feel disgusting. I've let this go too far.",
+			"The dirt's caked on now. I need a wash.",
+			"I can't keep going like this. I'm dirty."
+		},
+		-- hygiene crossing down through 10%: utterly foul
+		hygieneVile = {
+			"I'm foul. I can barely stand myself.",
+			"This is beyond dirty. I feel sick from it.",
+			"I'm caked in filth. I need to wash, now.",
+			"I've never been this bad. It's unbearable.",
+			"I reek. I know I reek. I have to fix this.",
+			"I feel rotten. The filth is everywhere."
+		},
+		-- a wash cycle finished: clean but soaking wet
+		washDone = {
+			"Clean clothes. Wet, but clean. That's a start.",
+			"The wash is done. Now to dry them.",
+			"Spotless, at least. Now they're soaked.",
+			"Clean again. I'll take it, even dripping.",
+			"The dirt's gone. Now for the drying.",
+			"Washed clean. Feels good, even wet."
+		},
+		-- a dry cycle finished: warm, dry, fresh
+		dryDone = {
+			"Warm and dry. Fresh from the dryer. That's a comfort.",
+			"Dry clothes, warm too. I feel a bit better.",
+			"Fresh and warm. Small luxury, around here.",
+			"The dryer's done. Warm clothes. I'll take it.",
+			"Dry and fresh. Feels almost like before.",
+			"Warm laundry. A little piece of normal."
 		}
 	}
 
@@ -405,26 +437,31 @@ if (SERVER) then
 
 	local eventCooldowns = {
 		hurt = 8,            -- damage can come fast; let it register
+		hurtBleed = 8,
+		hurtBlunt = 8,
+		hurtBurn = 8,
+		hurtToxic = 8,
+		hurtShock = 8,
+		hurtFall = 8,
 		witnessHurt = 12,
 		witnessDeath = 15,
 		hurtOther = 12,
-		lonely = 60,
 		consumeFood = 15,
 		consumeDrink = 15,
 		consumeAlcohol = 15,
-		pickup = 10,
 		sleepStart = 30,
 		wakeShort = 30,
 		wakeGood = 30,
 		wakeLong = 30,
-		nearbyCalm = 60,
-		nearbyWary = 60,
-		idleCalm = 45,
-		idleDark = 30,
 		replenishHunger = 30,
 		replenishThirst = 30,
 		replenishFatigue = 30,
-		replenishMentality = 45
+		replenishMentality = 45,
+		hygieneDirty = 120,
+		hygieneFilthy = 120,
+		hygieneVile = 120,
+		washDone = 10,
+		dryDone = 10
 	}
 
 	-- send a randomized event thought, colored by the given severity.
@@ -471,6 +508,40 @@ if (SERVER) then
 		eventCooldown[client] = nil
 	end)
 
+	-- route a damage event to the right thought pool so the words match
+	-- what actually happened. bullets/slashes always bleed; blunt only
+	-- sometimes does, so it gets a no-bleeding-claims pool of its own.
+	function ix.thoughts.OnHurt(client, damageInfo)
+		if (!IsValid(client) or !client:GetCharacter()) then
+			return
+		end
+
+		local event = "hurt"
+
+		if (damageInfo:IsFallDamage()) then
+			event = "hurtFall"
+		elseif (damageInfo:IsDamageType(DMG_BURN) or damageInfo:IsDamageType(DMG_SLOWBURN)
+			or damageInfo:IsDamageType(DMG_PLASMA)) then
+			event = "hurtBurn"
+		elseif (damageInfo:IsDamageType(DMG_RADIATION) or damageInfo:IsDamageType(DMG_POISON)
+			or damageInfo:IsDamageType(DMG_ACID) or damageInfo:IsDamageType(DMG_NERVEGAS)
+			or damageInfo:IsDamageType(DMG_PARALYZE)) then
+			event = "hurtToxic"
+		elseif (damageInfo:IsDamageType(DMG_SHOCK)) then
+			event = "hurtShock"
+		elseif (damageInfo:IsBulletDamage() or damageInfo:IsDamageType(DMG_SLASH)) then
+			-- bullets/slashes always open a wound, but only while the
+			-- bleeding system is actually running
+			if (ix.config.Get("bleedingSystem", true)) then
+				event = "hurtBleed"
+			end
+		elseif (damageInfo:IsDamageType(DMG_CLUB) or damageInfo:IsDamageType(DMG_GENERIC)) then
+			event = "hurtBlunt"
+		end
+
+		ix.thoughts.SendEvent(client, event, client:Health())
+	end
+
 	-- mental band change: send one phrase when the band actually shifts.
 	-- checked each tick but only fires on a real transition (no spam).
 	local lastBand = {}
@@ -505,19 +576,6 @@ if (SERVER) then
 
 	hook.Add("PlayerDisconnected", "ixThoughtsBandCleanup", function(client)
 		lastBand[client] = nil
-	end)
-
-	-- picking an item up: a thought about taking what you can. fires on the
-	-- framework's "take" interaction (PlayerInteractItem).
-	hook.Add("PlayerInteractItem", "ixThoughtsPickup", function(client, action, item)
-		if (action != "take" or !IsValid(client) or !client:GetCharacter()) then
-			return
-		end
-
-		local character = client:GetCharacter()
-		local name = item.name or "something"
-
-		ix.thoughts.SendEvent(client, "pickup", character:GetMentality(), {name = name})
 	end)
 
 	-- format a sleep duration in seconds into a human-readable string
@@ -573,77 +631,6 @@ if (SERVER) then
 		ix.thoughts.SendEvent(client, event, mentality, {duration = FormatDuration(duration)})
 	end
 
-	-- occasional idle thoughts + nearby-player thoughts. frequency scales
-	-- with low mentality: a calm mind wanders rarely, a fraying one races.
-	-- one shared timer, per-player next-thought time so it never spams.
-	local nextIdle = {}
-	local nextNearby = {}
-
-	timer.Create("ixThoughtsAmbient", 2, 0, function()
-		if (!ix.config.Get("mentalityEnabled", true)) then
-			return
-		end
-
-		local now = CurTime()
-
-		for _, client in ipairs(player.GetAll()) do
-			local character = client:GetCharacter()
-
-			if (!character or !client:Alive() or client:GetNetVar("ixSleeping")) then
-				continue
-			end
-
-			local mentality = character:GetMentality()
-
-			-- idle thoughts: interval shrinks from ~90s at full mentality to
-			-- ~15s near zero. pick calm or dark pool by current mentality.
-			if (!nextIdle[client] or now >= nextIdle[client]) then
-				local severity = math.Clamp(mentality, 0, 100)
-				local interval = 15 + (severity / 100) * 75
-				nextIdle[client] = now + interval * math.Rand(0.7, 1.3)
-
-				local event = (mentality < 40) and "idleDark" or "idleCalm"
-				ix.thoughts.SendEvent(client, event, mentality)
-			end
-
-			-- nearby-player thoughts: only when someone is actually close,
-			-- and not too often. calm minds feel company; low minds feel wary.
-			if (!nextNearby[client] or now >= nextNearby[client]) then
-				local nearest, nearestDist
-				local pos = client:GetPos()
-
-				for _, other in ipairs(player.GetAll()) do
-					if (other != client and other:Alive() and other:GetCharacter()) then
-						local dist = other:GetPos():DistToSqr(pos)
-
-						if (dist <= 400 * 400 and (!nearestDist or dist < nearestDist)) then
-							nearest = other
-							nearestDist = dist
-						end
-					end
-				end
-
-				if (nearest) then
-					-- check more often when someone is around, but still gated
-					nextNearby[client] = now + math.Rand(40, 90)
-
-					local otherChar = nearest:GetCharacter()
-					local name = otherChar:GetName() or "someone"
-					local event = (mentality < 40) and "nearbyWary" or "nearbyCalm"
-
-					ix.thoughts.SendEvent(client, event, mentality, {name = name})
-				else
-					-- nobody close: check again sooner
-					nextNearby[client] = now + 10
-				end
-			end
-		end
-	end)
-
-	hook.Add("PlayerDisconnected", "ixThoughtsAmbientCleanup", function(client)
-		nextIdle[client] = nil
-		nextNearby[client] = nil
-	end)
 else
 	-- client-side log (newest last). capped so it never grows unbounded.
 	ix.thoughts.log = ix.thoughts.log or {}
@@ -713,6 +700,26 @@ else
 			"I keep nodding off. I can't fight it much longer.",
 			"Everything's slow. I'm so tired.",
 			"I need to lie down. Just for a minute."
+		},
+		temperature = {
+			"I'm getting cold. I should find something warmer.",
+			"The cold's settling into me. I need a jacket or shelter.",
+			"I'm freezing. My hands won't stop shaking.",
+			"I can't feel my fingers. I need to get warm, now.",
+			"The cold's in my bones. I have to get out of it.",
+			"I'm shivering hard. This is bad.",
+			"So cold. I can't think straight.",
+			"I need warmth. Anything. Before it's too late."
+		},
+		warmth = {
+			"I'm getting warm. Too warm in all these layers.",
+			"I'm sweating under this coat. I should take a layer off.",
+			"It's stifling in here. I need to cool down.",
+			"I'm overheating. My head's pounding.",
+			"Too hot. I can't breathe right in all this.",
+			"The heat's making me dizzy. I need out of these layers.",
+			"I'm burning up. I need to shed a layer.",
+			"So hot I can't think. I have to cool off."
 		}
 	}
 
@@ -750,12 +757,15 @@ else
 		ix.thoughts.Add(CurrentValue(identifier), message)
 	end
 
-	-- indoor/outdoor transition thoughts. sky visibility is client-only, so
-	-- this lives here. checked on a slow timer; only fires when the state
-	-- actually flips (walking through a doorway), never on a steady state.
+	-- indoor/outdoor transition thoughts + warming/cooling thoughts. sky
+	-- visibility is client-only, so this lives here. checked on a slow
+	-- timer; only fires when the state actually flips (walking through a
+	-- doorway), never on a steady state.
 	local lastOutside = nil
 	local nextSkyCheck = 0
 	local lastTransition = 0
+	local lastWarmthBand = nil
+	local lastWarmthChange = 0
 
 	-- local pools for the transition (kept client-side with the detector)
 	local transitionPools = {
@@ -774,6 +784,22 @@ else
 			"Four walls. It's not home, but it's shelter.",
 			"Indoors. The city's noise drops away a little.",
 			"A ceiling over me. Small comfort, but I'll take it."
+		},
+		warming = {
+			"Warmth creeps back into me. That's better.",
+			"I'm warming up. The chill's letting go.",
+			"Heat. I can feel my hands again.",
+			"The cold's backing off. I'll take it.",
+			"Warmer now. My shoulders drop a little.",
+			"I stop shivering. Small mercy."
+		},
+		cooling = {
+			"The heat lets up. I can breathe again.",
+			"Cooler now. My head clears a little.",
+			"I'm cooling off. That's a relief.",
+			"The sweat's drying. Better.",
+			"Less heat on me. I can think again.",
+			"The stifling air lifts. I'll take it."
 		}
 	}
 
@@ -784,6 +810,7 @@ else
 
 		if (!IsValid(client) or !client:Alive() or !client:GetCharacter()) then
 			lastOutside = nil
+			lastWarmthBand = nil
 
 			return
 		end
@@ -793,6 +820,42 @@ else
 		end
 
 		nextSkyCheck = CurTime() + 1.5
+
+		-- warmth band change: recovering from cold or heat deserves a word.
+		-- bands: cold (<=25), comfortable, warm (>=75). fires only when you
+		-- leave an extreme back toward comfort, never on steady drift.
+		if (ix.temperature and ix.config.Get("temperatureEnabled", true)) then
+			local warmth = client:GetCharacter():GetTemperature() or 50
+			local band = (warmth <= 25) and "cold" or ((warmth >= 75) and "warm" or "comfortable")
+
+			if (lastWarmthBand == nil) then
+				lastWarmthBand = band
+			elseif (band != lastWarmthBand) then
+				local previous = lastWarmthBand
+				lastWarmthBand = band
+
+				-- debounce so band-edge jitter doesn't spam
+				if (CurTime() - lastWarmthChange >= 20) then
+					local key
+
+					if (previous == "cold" and band != "cold") then
+						key = "warming"
+					elseif (previous == "warm" and band != "warm") then
+						key = "cooling"
+					end
+
+					if (key) then
+						lastWarmthChange = CurTime()
+
+						local pool = transitionPools[key]
+						local message = RandomFrom(pool, lastTransitionMsg[key])
+						lastTransitionMsg[key] = message
+
+						ix.thoughts.Add(warmth, message)
+					end
+				end
+			end
+		end
 
 		-- sample sky visibility from the player's eye position
 		local bOutside = util.IsSkyboxVisibleFromPoint(client:GetShootPos())

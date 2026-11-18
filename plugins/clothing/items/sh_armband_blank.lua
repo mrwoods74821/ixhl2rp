@@ -25,10 +25,25 @@ function ITEM:GetBodyGroups(client)
 	}
 end
 
--- rename once painted
+-- rename once painted, then apply the base clothing's graded hygiene suffix
 function ITEM:GetName()
+	local base = ix.item.Get("base_clothing")
+
 	if (self:GetData("painted", false)) then
+		if (base and base.GetName) then
+			local saved = self.name
+			self.name = "Resistance Armband"
+			local result = base.GetName(self)
+			self.name = saved
+
+			return result
+		end
+
 		return "Resistance Armband"
+	end
+
+	if (base and base.GetName) then
+		return base.GetName(self)
 	end
 
 	return self.name

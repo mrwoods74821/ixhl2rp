@@ -289,7 +289,7 @@ if (SERVER) then
 	-- wrapping at include time finds no command; defer to our own
 	-- InitializedPlugins hook (schema plugins register after helix plugins,
 	-- so this fires after the act plugin's).
-	function PLUGIN:InitializedPlugins()
+	hook.Add("InitializedPlugins", "ixFurnitureExitActWrap", function()
 		local exitAct = ix.command.list["exitact"]
 
 		if (!exitAct) then
@@ -307,7 +307,7 @@ if (SERVER) then
 
 			return originalOnRun(command, client, ...)
 		end
-	end
+	end)
 
 	-- free the furniture / stop sleeping if the occupant dies or disconnects
 	hook.Add("PlayerDeath", "ixFurnitureClearDeath", function(client)
