@@ -2,6 +2,7 @@ ITEM.name = "Military Kepi"
 ITEM.description = "A military-issue kepi cap."
 ITEM.category = "Clothing"
 ITEM.model = "models/props_junk/cardboard_box003a.mdl"
+ITEM.weight = 0.2
 ITEM.width = 1
 ITEM.height = 1
 ITEM.base = "base_clothing"

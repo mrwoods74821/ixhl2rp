@@ -5,6 +5,7 @@ ITEM.category = "Consumables"
 ITEM.base = "base_consumable"
 ITEM.portions = 5
 ITEM.price = 14
+ITEM.weight = 0.6
 
 -- values for the whole bunch (one banana = 1/5 of these, matching the
 -- single Banana item)

@@ -6,6 +6,7 @@ ITEM.base = "base_consumable"
 ITEM.junk = "junk_glass_jug"
 ITEM.portions = 5
 ITEM.price = 30
+ITEM.weight = 1.2
 
 ITEM.hunger = 0
 ITEM.thirst = 20

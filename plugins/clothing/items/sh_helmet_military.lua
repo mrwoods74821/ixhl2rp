@@ -2,6 +2,7 @@ ITEM.name = "Military Helmet"
 ITEM.description = "A military-issue helmet."
 ITEM.category = "Clothing"
 ITEM.model = "models/props_junk/cardboard_box003a.mdl"
+ITEM.weight = 1.5
 ITEM.width = 1
 ITEM.height = 1
 ITEM.base = "base_clothing"

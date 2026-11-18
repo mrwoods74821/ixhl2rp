@@ -2,6 +2,7 @@ ITEM.name = "Blue Citizen Shirt"
 ITEM.description = "The standard-issue blue denim shirt the Combine hands out to citizens. Part of the civies every citizen is expected to wear."
 ITEM.category = "Clothing"
 ITEM.model = "models/props_junk/cardboard_box002a.mdl"
+ITEM.weight = 0.3
 ITEM.width = 1
 ITEM.height = 1
 ITEM.base = "base_clothing"

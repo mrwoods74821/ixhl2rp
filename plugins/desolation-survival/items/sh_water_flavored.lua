@@ -10,6 +10,7 @@ ITEM.safe = true
 ITEM.junk = "junk_water_can_flavored"
 ITEM.portions = 2
 ITEM.price = 12
+ITEM.weight = 0.35
 
 ITEM.hunger = 2
 ITEM.thirst = 45

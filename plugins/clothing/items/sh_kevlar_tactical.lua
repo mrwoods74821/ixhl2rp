@@ -2,6 +2,7 @@ ITEM.name = "Tactical Kevlar"
 ITEM.description = "A tactical kevlar vest. Offers the best protection against chest wounds."
 ITEM.category = "Clothing"
 ITEM.model = "models/props_junk/cardboard_box002a.mdl"
+ITEM.weight = 4
 ITEM.width = 1
 ITEM.height = 1
 ITEM.base = "base_clothing"

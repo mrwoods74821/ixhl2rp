@@ -5,6 +5,7 @@ ITEM.category = "Medical"
 ITEM.width = 1
 ITEM.height = 1
 ITEM.price = 15
+ITEM.weight = 0.1
 
 -- right-click -> Apply: one sub-option per currently bleeding limb. the
 -- chosen limb's hitgroup is passed to OnRun as data.hitGroup.

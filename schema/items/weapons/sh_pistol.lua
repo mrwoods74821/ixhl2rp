@@ -1,6 +1,7 @@
 ITEM.name = ".9mm Pistol"
 ITEM.description = "A sidearm utilising 9mm Ammunition."
 ITEM.model = "models/weapons/w_pistol.mdl"
+ITEM.weight = 1
 ITEM.class = "weapon_pistol"
 ITEM.weaponCategory = "sidearm"
 ITEM.classes = {CLASS_EMP, CLASS_EOW}

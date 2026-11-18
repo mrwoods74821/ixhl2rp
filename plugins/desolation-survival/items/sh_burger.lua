@@ -6,6 +6,7 @@ ITEM.base = "base_consumable"
 ITEM.junk = "junk_plastic_box_burger"
 ITEM.portions = 3
 ITEM.price = 22
+ITEM.weight = 0.25
 
 ITEM.hunger = 50
 ITEM.thirst = -10

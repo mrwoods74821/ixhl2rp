@@ -2,6 +2,7 @@ ITEM.name = "Blue Lab Coat"
 ITEM.description = "A blue lab coat."
 ITEM.category = "Clothing"
 ITEM.model = "models/props_junk/cardboard_box002a.mdl"
+ITEM.weight = 0.6
 ITEM.width = 1
 ITEM.height = 1
 ITEM.base = "base_clothing"

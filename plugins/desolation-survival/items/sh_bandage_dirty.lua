@@ -5,6 +5,7 @@ ITEM.category = "Medical"
 ITEM.width = 1
 ITEM.height = 1
 ITEM.price = 2
+ITEM.weight = 0.1
 
 -- applying a dirty bandage stops the bleeding but risks infecting the wound
 ix.config.Add("bandageDirtyInfectChance", 0.5, "Chance a dirty bandage infects the limb it is applied to.", nil, {

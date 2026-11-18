@@ -10,6 +10,7 @@ ITEM.safe = true
 ITEM.junk = "junk_water_can_sparkling"
 ITEM.portions = 2
 ITEM.price = 10
+ITEM.weight = 0.35
 
 ITEM.hunger = 0
 ITEM.thirst = 45

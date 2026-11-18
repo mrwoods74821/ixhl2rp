@@ -4,6 +4,7 @@ local PLUGIN = PLUGIN
 ITEM.name = "Paper"
 ITEM.description = "A scrap piece of paper, %s."
 ITEM.price = 2
+ITEM.weight = 0.01
 ITEM.model = Model("models/props_c17/paper01.mdl")
 ITEM.width = 1
 ITEM.height = 1

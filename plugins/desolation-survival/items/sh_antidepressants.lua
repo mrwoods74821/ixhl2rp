@@ -5,6 +5,7 @@ ITEM.category = "Medical"
 ITEM.base = "base_medical"
 ITEM.portions = 4
 ITEM.price = 30
+ITEM.weight = 0.1
 
 ITEM.mentality = 30
 ITEM.health = 0

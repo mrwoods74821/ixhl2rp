@@ -2,6 +2,7 @@ ITEM.name = "Blank Armband"
 ITEM.description = "A plain armband. With some spray paint, it could bear a mark."
 ITEM.category = "Clothing"
 ITEM.model = "models/props_junk/cardboard_box004a.mdl"
+ITEM.weight = 0.05
 ITEM.width = 1
 ITEM.height = 1
 ITEM.base = "base_clothing"

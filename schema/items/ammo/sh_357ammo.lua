@@ -5,4 +5,5 @@ ITEM.ammoAmount = 12 -- amount of the ammo
 ITEM.description = "A Box that contains %s of .357 Ammo"
 ITEM.classes = {CLASS_EOW}
 ITEM.price = 10
+ITEM.weight = 0.5
 ITEM.flag = "V"

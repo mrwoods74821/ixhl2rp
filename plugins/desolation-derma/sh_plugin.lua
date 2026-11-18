@@ -69,15 +69,25 @@ function ix.cw.GetMaxWeight(client)
 end
 
 -- ---------------------------------------------------------------------------
--- Storage weight limits. Containers and bags get a max weight derived from
--- their grid size (kg per cell); a transfer that would exceed it is vetoed
--- server-side, and the storage UI shows a weight bar for the container side.
+-- Storage weight limits. Containers and bags get a max weight; a transfer
+-- that would exceed it is vetoed server-side, and the storage UI shows a
+-- weight bar for the container side.
 -- ---------------------------------------------------------------------------
 ix.cw.storageWeightPerCell = ix.cw.storageWeightPerCell or 5
 
--- max weight for a storage inventory: explicit vars.cwMaxWeight wins,
--- otherwise grid area * kg-per-cell. returns nil for non-storage inventories
--- (character inventories use GetMaxWeight instead).
+-- explicit max weight (kg) per bag item, keyed by uniqueID. realistic
+-- capacity for what the bag actually is. bags not listed fall back to
+-- grid area * storageWeightPerCell.
+ix.cw.bagMaxWeights = ix.cw.bagMaxWeights or {
+	suitcase = 15
+}
+
+-- max weight for a storage inventory. priority:
+--   1. explicit vars.cwMaxWeight on the inventory
+--   2. bagMaxWeights[uniqueID] for bags
+--   3. grid area * kg-per-cell for containers and other bags
+-- returns nil for non-storage inventories (character inventories use
+-- GetMaxWeight instead).
 function ix.cw.GetStorageMaxWeight(inventory)
 	if (!inventory) then
 		return nil
@@ -97,6 +107,11 @@ function ix.cw.GetStorageMaxWeight(inventory)
 
 	if (!isStorage) then
 		return nil
+	end
+
+	-- explicit per-bag capacity
+	if (isstring(invType) and isnumber(ix.cw.bagMaxWeights[invType])) then
+		return ix.cw.bagMaxWeights[invType]
 	end
 
 	local w, h = inventory:GetSize()

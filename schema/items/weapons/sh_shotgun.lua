@@ -1,6 +1,7 @@
 ITEM.name = "Shotgun"
 ITEM.description = "A powerful pump-action shotgun."
 ITEM.model = "models/weapons/w_shotgun.mdl"
+ITEM.weight = 3.5
 ITEM.class = "weapon_shotgun"
 ITEM.weaponCategory = "primary"
 ITEM.classes = {CLASS_EOW}

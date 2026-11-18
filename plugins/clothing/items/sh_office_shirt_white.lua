@@ -2,6 +2,7 @@ ITEM.name = "White Office Worker's Shirt"
 ITEM.description = "A white shirt worn by office workers."
 ITEM.category = "Clothing"
 ITEM.model = "models/props_junk/cardboard_box002a.mdl"
+ITEM.weight = 0.3
 ITEM.width = 1
 ITEM.height = 1
 ITEM.base = "base_clothing"

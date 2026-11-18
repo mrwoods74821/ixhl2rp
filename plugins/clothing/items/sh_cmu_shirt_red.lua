@@ -2,6 +2,7 @@ ITEM.name = "Red Civil Medical Union Shirt"
 ITEM.description = "A red shirt issued to members of the Civil Medical Union."
 ITEM.category = "Clothing"
 ITEM.model = "models/props_junk/cardboard_box002a.mdl"
+ITEM.weight = 0.3
 ITEM.width = 1
 ITEM.height = 1
 ITEM.base = "base_clothing"

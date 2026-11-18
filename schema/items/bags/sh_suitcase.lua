@@ -1,6 +1,7 @@
 ITEM.name = "Suitcase"
 ITEM.description = "A small suitcase."
 ITEM.model = Model("models/weapons/w_suitcase_passenger.mdl")
+ITEM.weight = 2.5
 
 -- View opens the suitcase through the desolation storage view (slot grid
 -- left, weight-based personal inventory right) instead of the framework's

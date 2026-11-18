@@ -9,6 +9,7 @@ ITEM.safe = true
 ITEM.junk = "junk_soda_can"
 ITEM.portions = 2
 ITEM.price = 9
+ITEM.weight = 0.35
 
 ITEM.hunger = 3
 ITEM.thirst = 40

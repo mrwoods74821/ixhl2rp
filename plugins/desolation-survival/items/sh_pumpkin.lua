@@ -5,6 +5,7 @@ ITEM.category = "Consumables"
 ITEM.base = "base_consumable"
 ITEM.portions = 6
 ITEM.price = 15
+ITEM.weight = 4
 
 ITEM.hunger = 35
 ITEM.thirst = 5

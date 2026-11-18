@@ -1,6 +1,7 @@
 
 ITEM.name = "Citizen ID"
 ITEM.model = Model("models/gibs/metal_gib4.mdl")
+ITEM.weight = 0.02
 ITEM.description = "A citizen identification card with ID #%s, assigned to %s."
 
 function ITEM:GetDescription()

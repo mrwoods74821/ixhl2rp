@@ -2,6 +2,7 @@ ITEM.name = "Green Beanie"
 ITEM.description = "A green knit beanie."
 ITEM.category = "Clothing"
 ITEM.model = "models/props_junk/cardboard_box003a.mdl"
+ITEM.weight = 0.1
 ITEM.width = 1
 ITEM.height = 1
 ITEM.base = "base_clothing"

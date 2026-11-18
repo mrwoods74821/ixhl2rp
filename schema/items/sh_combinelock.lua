@@ -2,6 +2,7 @@
 ITEM.name = "Combine Lock"
 ITEM.description = "A metal apparatus applied to doors."
 ITEM.model = Model("models/props_combine/combine_lock01.mdl")
+ITEM.weight = 0.5
 ITEM.width = 1
 ITEM.height = 2
 ITEM.iconCam = {

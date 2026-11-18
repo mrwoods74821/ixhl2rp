@@ -1,6 +1,7 @@
 ITEM.name = "357"
 ITEM.description = "A sidearm utilising .357 Caliber ammunition."
 ITEM.model = "models/weapons/w_357.mdl"
+ITEM.weight = 1.3
 ITEM.class = "weapon_357"
 ITEM.weaponCategory = "sidearm"
 ITEM.classes = {CLASS_EOW}
