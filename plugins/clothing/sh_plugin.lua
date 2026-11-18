@@ -184,4 +184,97 @@ if (SERVER) then
 
 		damageInfo:ScaleDamage(1 - protection)
 	end)
+
+	-- character creation: grant and equip the clothing items matching the
+	-- bodygroups chosen in the creation form (torso, legs, and glasses from
+	-- the EYESIGHT checkbox). the stored "groups" data maps bodygroup index
+	-- -> submodel; items are matched by their static/dynamic bodyGroups.
+	hook.Add("OnCharacterCreated", "ixClothingCreationOutfit", function(client, character)
+		if (!ix.config.Get("clothingSystem", true)) then
+			return
+		end
+
+		local groups = character:GetData("groups")
+		local inventory = character:GetInventory()
+
+		if (!istable(groups) or !inventory) then
+			return
+		end
+
+		-- resolve a bodygroup index to the model's group name. temporarily
+		-- apply the character's model to read its studio data, then restore
+		-- whatever the player currently wears.
+		local oldModel = IsValid(client) and client:GetModel() or nil
+		local charModel = character:GetModel()
+
+		if (IsValid(client)) then
+			client:SetModel(istable(charModel) and charModel[1] or charModel)
+		end
+
+		local function groupName(index)
+			if (!IsValid(client)) then
+				return nil
+			end
+
+			return client:GetBodygroupName(index)
+		end
+
+		-- does this item set the given group (by name or index) to sub?
+		local function itemSets(item, index, name, sub)
+			if (istable(item.bodyGroups)) then
+				for key, value in pairs(item.bodyGroups) do
+					if ((key == index or (isstring(key) and name and key:lower() == name:lower()))
+						and value == sub) then
+						return true
+					end
+				end
+			end
+
+			if (isfunction(item.GetBodyGroups)) then
+				local ok, dynamic = pcall(item.GetBodyGroups, item, client)
+
+				if (ok and istable(dynamic)) then
+					for key, value in pairs(dynamic) do
+						if ((key == index or (isstring(key) and name and key:lower() == name:lower()))
+							and value == sub) then
+							return true
+						end
+					end
+				end
+			end
+
+			return false
+		end
+
+		for index, sub in pairs(groups) do
+			index = tonumber(index)
+			sub = tonumber(sub)
+
+			if (index and sub) then
+				local name = groupName(index)
+				local lower = name and name:lower() or ""
+
+				-- only outfit the creation-form groups: torso, legs, glasses
+				if (lower:find("torso") or lower:find("legs") or lower:find("glasses")) then
+					for uniqueID, itemClass in pairs(ix.item.list) do
+						if (itemClass.isClothing and itemSets(itemClass, index, name, sub)) then
+							local item = inventory:Add(uniqueID, 1)
+
+							if (item) then
+								item:SetData("equip", true)
+							end
+
+							break
+						end
+					end
+				end
+			end
+		end
+
+		-- restore the player's previous model; spawn/loadout re-applies the
+		-- character appearance and equipped clothing afterwards
+		if (IsValid(client) and oldModel) then
+			client:SetModel(oldModel)
+		end
+	end)
 end
