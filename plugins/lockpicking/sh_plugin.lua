@@ -20,3 +20,6 @@ ix.config.Add("lockpickReach", 100, "How close (in units) you must stay to the d
 })
 
 ix.lockpick = ix.lockpick or {}
+
+-- plugin-root extras are not auto-included by helix; load them explicitly
+ix.util.Include("sv_lockpick.lua")
