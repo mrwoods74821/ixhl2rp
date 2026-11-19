@@ -99,10 +99,21 @@ local function GetDoorFace(door, viewerPos)
 	-- just off the surface so it doesn't z-fight
 	local anchor = center + dir * (tExit + 2)
 
-	-- orient the text plane against the outward normal, upright
-	local angles = dir:Angle()
-	angles:RotateAroundAxis(angles:Forward(), 90)
-	angles:RotateAroundAxis(angles:Right(), 90)
+	-- orient the readable face TOWARD the viewer, upright. 3D2D text is
+	-- single-sided (the official ENTITY:Draw example draws front+back
+	-- separately), so the plane normal must point at the viewer. verified
+	-- against the Source SDK AngleVectors/VectorAngles: with right = up x dir
+	-- and angles = right:AngleEx(right x up), the readable normal equals dir
+	-- and the text stays upright for horizontal viewing.
+	local worldUp = Vector(0, 0, 1)
+	local right = worldUp:Cross(dir):GetNormalized()
+
+	if (right:LengthSqr() < 0.0001) then
+		-- looking straight up/down at the door; pick an arbitrary horizontal right
+		right = Vector(1, 0, 0)
+	end
+
+	local angles = right:AngleEx(right:Cross(worldUp))
 
 	return anchor, angles
 end
