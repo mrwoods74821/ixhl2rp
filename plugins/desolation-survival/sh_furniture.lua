@@ -118,6 +118,11 @@ if (SERVER) then
 
 		StartRest(client, sequence, info.surface)
 
+		-- bed foley on getting in (beds only; sofas stay silent)
+		if (entity:GetClass() == "ix_bed") then
+			entity:EmitSound("foley/bed/bed_enter.wav")
+		end
+
 		return true
 	end
 
@@ -213,6 +218,11 @@ if (SERVER) then
 		end
 
 		local entity = client.ixFurnitureEntity
+
+		-- bed foley on getting out (beds only; ground sleep stays silent)
+		if (IsValid(entity) and entity:GetClass() == "ix_bed") then
+			entity:EmitSound("foley/bed/bed_exit.wav")
+		end
 
 		if (IsValid(entity) and entity.ixFurnitureUser == client) then
 			entity.ixFurnitureUser = nil
