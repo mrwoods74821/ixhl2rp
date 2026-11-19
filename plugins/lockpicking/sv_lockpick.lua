@@ -244,6 +244,27 @@ net.Receive("ixLockpickBreak", function(length, client)
 	end
 
 	local door = session.door
+
+	-- a failed turn only risks a snap; the roll decides
+	local bSnapped = math.random(100) <= ix.config.Get("lockpickBreakChance", 50)
+
+	if (!bSnapped) then
+		-- pick survived: the cylinder springs back, keep the same angle
+		session.canTurn = false
+
+		client:Notify("The pick bends but holds. The cylinder springs back.")
+
+		net.Start("ixLockpickCanTurn")
+		net.WriteBool(false)
+		net.Send(client)
+
+		net.Start("ixLockpickStart")
+		net.WriteEntity(door)
+		net.Send(client)
+
+		return
+	end
+
 	local bHasMore = ConsumePick(client)
 
 	client:EmitSound("lockpicking/pickbreak_" .. math.random(3) .. ".wav")

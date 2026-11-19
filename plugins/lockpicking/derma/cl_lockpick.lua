@@ -153,19 +153,16 @@ local function OpenPanel(door)
 					nextCheck = CurTime() + 0.5
 				end
 
-				-- forcing the wrong angle snaps the pick
+				-- forcing the wrong angle risks snapping the pick; the
+				-- server rolls the break chance and replies with a fresh
+				-- start (survived or picks left) or end (last pick broke)
 				if (holdTime > ix.config.Get("lockpickBreakTime", 0.3) and !canTurn and !bFinished) then
 					holdTime = 0
 					bFinished = true
 					pnl.Think = function() end
 
-					surface.PlaySound("lockpicking/pickbreak_" .. math.random(3) .. ".wav")
-
 					net.Start("ixLockpickBreak")
 					net.SendToServer()
-
-					-- server replies with a fresh start (picks left) or end
-					-- (last pick); leave the panel up until then
 				end
 			end
 		else
