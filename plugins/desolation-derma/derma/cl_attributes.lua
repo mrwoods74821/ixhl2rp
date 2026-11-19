@@ -153,10 +153,11 @@ function PANEL:ShowTooltip()
 	end
 
 	if (!IsValid(self.tooltip)) then
-		-- parent to the TAB menu so it draws above the menu panels; a
-		-- parentless panel renders beneath them
-		local parent = IsValid(ix.gui.menu) and ix.gui.menu or nil
-		self.tooltip = vgui.Create("DLabel", parent)
+		-- draw on top of everything (helix's ixTooltip uses the same flag).
+		-- the tab panel is MakePopup'd, so a plain child of ix.gui.menu
+		-- paints beneath it; SetDrawOnTop forces the tooltip above all panels.
+		self.tooltip = vgui.Create("DLabel")
+		self.tooltip:SetDrawOnTop(true)
 		self.tooltip:SetFont("ixCWMenuTiny")
 		self.tooltip:SetTextColor(ix.cw.information)
 		self.tooltip:SetExpensiveShadow(1, ix.cw.shadow)
