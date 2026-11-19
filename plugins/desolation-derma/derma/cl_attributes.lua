@@ -35,10 +35,10 @@ function PANEL:Init()
 	-- icon: the attribute's own image (desolation/attributes/<key>.png,
 	-- from hl2rp2/attributes). Clockwork uses a 48px spawnIcon at the left.
 	-- a LEFT-docked child stretches to the row height, which would squash
-	-- the square source art; instead the icon keeps a fixed 48x48 size and
+	-- the square source art; instead the icon keeps a fixed 64x64 size and
 	-- is centered vertically by PerformLayout.
 	self.icon = self:Add("DImage")
-	self.icon:SetSize(ix.cw.S(48), ix.cw.S(48))
+	self.icon:SetSize(ix.cw.S(64), ix.cw.S(64))
 	self.icon:SetVisible(false)
 
 	self.nameLabel = self:Add("DLabel")
@@ -46,15 +46,15 @@ function PANEL:Init()
 	self.nameLabel:SetTextColor(color_white)
 	self.nameLabel:SetExpensiveShadow(1, ix.cw.shadow)
 	self.nameLabel:Dock(TOP)
-	self.nameLabel:DockMargin(ix.cw.S(60), ix.cw.S(2), ix.cw.S(4), ix.cw.S(2))
+	self.nameLabel:DockMargin(ix.cw.S(76), ix.cw.S(2), ix.cw.S(4), ix.cw.S(2))
 	self.nameLabel:SetTall(FontHeight("ixCWFormLabel") + ix.cw.S(2))
 
 	-- value bar: dark trough, amber fill for the base value, green/red
 	-- segment appended for the net boost (Clockwork's baseBar)
 	self.bar = self:Add("DPanel")
 	self.bar:Dock(TOP)
-	self.bar:DockMargin(ix.cw.S(60), 0, ix.cw.S(4), ix.cw.S(2))
-	self.bar:SetTall(ix.cw.S(16))
+	self.bar:DockMargin(ix.cw.S(76), 0, ix.cw.S(4), ix.cw.S(2))
+	self.bar:SetTall(ix.cw.S(10))
 	self.bar.Paint = function(this, w, h)
 		self:PaintBar(w, h)
 	end
@@ -65,7 +65,7 @@ function PANEL:Init()
 	self.readout:SetTextColor(ix.cw.information)
 	self.readout:SetExpensiveShadow(1, ix.cw.shadow)
 	self.readout:Dock(TOP)
-	self.readout:DockMargin(ix.cw.S(60), 0, ix.cw.S(4), ix.cw.S(2))
+	self.readout:DockMargin(ix.cw.S(76), 0, ix.cw.S(4), ix.cw.S(2))
 	self.readout:SetTall(FontHeight("ixCWMenuTiny") + ix.cw.S(2))
 
 	-- animated display values (approach the real values each frame)
@@ -79,7 +79,7 @@ function PANEL:Init()
 	tall = tall + self.nameLabel:GetTall() + ix.cw.S(4)
 	tall = tall + self.bar:GetTall() + ix.cw.S(2)
 	tall = tall + self.readout:GetTall() + ix.cw.S(2)
-	tall = math.max(tall, ix.cw.S(48) + ix.cw.S(8))
+	tall = math.max(tall, ix.cw.S(64) + ix.cw.S(8))
 	self:SetTall(tall)
 end
 
@@ -87,7 +87,7 @@ end
 -- in the left column; docking would stretch it to the row height.
 function PANEL:PerformLayout(w, h)
 	if (IsValid(self.icon)) then
-		local size = ix.cw.S(48)
+		local size = ix.cw.S(64)
 		self.icon:SetSize(size, size)
 		self.icon:SetPos(ix.cw.S(4), math.floor((h - size) * 0.5))
 	end
