@@ -13,42 +13,73 @@
 
 local gradient = ix.util.GetMaterial("vgui/gradient-u")
 
--- one attribute row: name + value bar + readout + boost label
+-- one attribute row: icon left (Clockwork's spawnIcon), name + value bar +
+-- readout stacked on the right. label heights are measured from the actual
+-- fonts so nothing clips (ixCWMenuTiny renders ~36px at 1080p).
 local PANEL = {}
 
+-- measured font height helper (cached per font)
+local fontHeights = {}
+
+local function FontHeight(font)
+	if (!fontHeights[font]) then
+		surface.SetFont(font)
+		local _, h = surface.GetTextSize("W")
+		fontHeights[font] = h
+	end
+
+	return fontHeights[font]
+end
+
 function PANEL:Init()
-	self:SetTall(ix.cw.S(52))
+	-- icon: the attribute's own image (desolation/attributes/<key>.png,
+	-- from hl2rp2/attributes). Clockwork uses a 48px spawnIcon at the left.
+	self.icon = self:Add("DImage")
+	self.icon:Dock(LEFT)
+	self.icon:DockMargin(ix.cw.S(4), ix.cw.S(4), ix.cw.S(8), ix.cw.S(4))
+	self.icon:SetWide(ix.cw.S(48))
+	self.icon:SetVisible(false)
 
 	self.nameLabel = self:Add("DLabel")
 	self.nameLabel:SetFont("ixCWFormLabel")
 	self.nameLabel:SetTextColor(color_white)
 	self.nameLabel:SetExpensiveShadow(1, ix.cw.shadow)
 	self.nameLabel:Dock(TOP)
-	self.nameLabel:DockMargin(ix.cw.S(4), 0, ix.cw.S(4), ix.cw.S(2))
-	self.nameLabel:SetTall(ix.cw.S(18))
+	self.nameLabel:DockMargin(0, ix.cw.S(2), ix.cw.S(4), ix.cw.S(2))
+	self.nameLabel:SetTall(FontHeight("ixCWFormLabel") + ix.cw.S(2))
 
 	-- value bar: dark trough, amber fill for the base value, green/red
 	-- segment appended for the net boost (Clockwork's baseBar)
 	self.bar = self:Add("DPanel")
 	self.bar:Dock(TOP)
-	self.bar:DockMargin(ix.cw.S(4), 0, ix.cw.S(4), ix.cw.S(2))
+	self.bar:DockMargin(0, 0, ix.cw.S(4), ix.cw.S(2))
 	self.bar:SetTall(ix.cw.S(16))
 	self.bar.Paint = function(this, w, h)
 		self:PaintBar(w, h)
 	end
 
-	-- readout row: value/max on the left, boost/hinder label beside it
+	-- readout row: value/max plus a boost/hinder note when nonzero
 	self.readout = self:Add("DLabel")
 	self.readout:SetFont("ixCWMenuTiny")
 	self.readout:SetTextColor(ix.cw.information)
 	self.readout:SetExpensiveShadow(1, ix.cw.shadow)
 	self.readout:Dock(TOP)
-	self.readout:DockMargin(ix.cw.S(4), 0, ix.cw.S(4), 0)
-	self.readout:SetTall(ix.cw.S(14))
+	self.readout:DockMargin(0, 0, ix.cw.S(4), ix.cw.S(2))
+	self.readout:SetTall(FontHeight("ixCWMenuTiny") + ix.cw.S(2))
 
 	-- animated display values (approach the real values each frame)
 	self.displayValue = 0
 	self.displayBoost = 0
+
+	-- row height from the stacked children's measured heights + margins, so
+	-- nothing clips regardless of when layout runs. icon column is at least
+	-- 48px + margins tall.
+	local tall = ix.cw.S(4)
+	tall = tall + self.nameLabel:GetTall() + ix.cw.S(4)
+	tall = tall + self.bar:GetTall() + ix.cw.S(2)
+	tall = tall + self.readout:GetTall() + ix.cw.S(2)
+	tall = math.max(tall, ix.cw.S(48) + ix.cw.S(8))
+	self:SetTall(tall)
 end
 
 function PANEL:SetAttribute(key, attribute)
@@ -58,6 +89,22 @@ function PANEL:SetAttribute(key, attribute)
 
 	self.nameLabel:SetText(L(attribute.name))
 	self:SetTooltip(L(attribute.description))
+
+	-- attribute icon: explicit image field wins, else the per-key material.
+	-- helix's stamina plugin registers end/stm/str; the hl2rp icon set names
+	-- them endurance/stamina/strength, so alias those keys.
+	local iconAliases = {["end"] = "endurance", stm = "stamina", str = "strength"}
+	local image = attribute.image
+	local iconKey = iconAliases[key] or key
+
+	if (!image and file.Exists("materials/desolation/attributes/" .. iconKey .. ".png", "GAME")) then
+		image = "desolation/attributes/" .. iconKey
+	end
+
+	if (image) then
+		self.icon:SetMaterial(ix.util.GetMaterial(image .. ".png"))
+		self.icon:SetVisible(true)
+	end
 
 	-- seed the animated values from the character so the first paint is sane
 	local character = LocalPlayer():GetCharacter()
