@@ -419,12 +419,10 @@ netstream.Hook("ViewObjectivesUpdate", function(client, text)
 end)
 
 -- items on the ground can only be picked up, never used in place.
--- block every entity-targeted action except take/drop so crafted net
--- messages can't bypass the client-side menu restriction.
+-- silently block every entity-targeted action except take/drop so
+-- crafted net messages can't bypass the client-side menu suppression.
 hook.Add("CanPlayerInteractItem", "ixSchemaGroundItemUseBlock", function(client, action, item, data)
 	if (isentity(item) and IsValid(item) and action != "take" and action != "drop") then
-		client:Notify("Pick the item up before using it.")
-
 		return false
 	end
 end)

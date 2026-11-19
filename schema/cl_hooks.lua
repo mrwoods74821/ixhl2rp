@@ -361,41 +361,11 @@ function Schema:ContextMenuOpen()
 	end
 end
 
--- items on the ground can only be picked up, never used in place. hide
--- every function except take from the E menu on item entities; the
--- server enforces the same rule in CanPlayerInteractItem.
+-- items on the ground can only be picked up (hold-E interaction), never
+-- used in place. suppress the E menu entirely for item entities; the
+-- server silently enforces the same rule in CanPlayerInteractItem.
 function Schema:ShowEntityMenu(entity)
 	if (IsValid(entity) and entity:GetClass() == "ix_item") then
-		local itemTable = entity:GetItemTable()
-
-		if (!itemTable) then
-			return false
-		end
-
-		itemTable.player = LocalPlayer()
-		itemTable.entity = entity
-
-		local options = {}
-		local take = itemTable.functions.take
-
-		if (take and (!take.OnCanRun or take.OnCanRun(itemTable) != false)) then
-			options[L(take.name or "take")] = function()
-				net.Start("ixItemEntityAction")
-					net.WriteString("take")
-					net.WriteEntity(entity)
-				net.SendToServer()
-
-				return false
-			end
-		end
-
-		itemTable.player = nil
-		itemTable.entity = nil
-
-		if (!table.IsEmpty(options)) then
-			ix.menu.Open(options, entity)
-		end
-
 		return false
 	end
 end
