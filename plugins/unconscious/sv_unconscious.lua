@@ -82,6 +82,9 @@ function ix.unconscious.KnockOut(client, duration, reason)
 	-- observer movetype; helix restores position/control when it ends
 	client:SetRagdolled(true, duration, duration)
 
+	-- blackout sting, heard by the player and anyone nearby
+	client:EmitSound("combine_tech/stunstick/player_stunned_blackout.mp3", 75, 100, 0.8)
+
 	net.Start("ixUnconsciousStart")
 	net.WriteFloat(duration)
 	net.WriteString(reason)
