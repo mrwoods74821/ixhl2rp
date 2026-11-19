@@ -14,7 +14,7 @@ ix.config.Add("lockpickTolerance", 10, "Degrees of slack around the lock's sweet
 	category = "lockpicking"
 })
 
-ix.config.Add("lockpickReach", 100, "How close (in units) you must stay to the door while picking.", nil, {
+ix.config.Add("lockpickReach", 60, "How close (in units) you must stay to the door while picking.", nil, {
 	data = {min = 32, max = 256},
 	category = "lockpicking"
 })
