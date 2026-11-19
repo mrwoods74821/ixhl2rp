@@ -1,7 +1,9 @@
--- desolation door prompt: when you look at a door, "+use OPEN" fades in on
--- the door face in the Mailart face; once the door is open it reads CLOSE.
--- purely presentational — the actual open/close still goes through helix's
--- PlayerUse -> door:Use path, so access checks stay server-side.
+-- desolation door prompt: when you look at a door up close, "<use> OPEN"
+-- fades in on the door face in the Mailart face; once the door is open it
+-- reads CLOSE. the text is anchored to the door's player-facing surface,
+-- so it stays glued to the door (and swings with it) as you look around.
+-- purely presentational — open/close still goes through helix's PlayerUse
+-- path, so access checks stay server-side.
 
 local PROMPT_FONT = "ixCWDoorPrompt"
 
@@ -15,13 +17,12 @@ surface.CreateFont(PROMPT_FONT, {
 
 -- fade speed (alpha units per second). ~0.35s to full, ~0.35s to gone.
 local FADE_SPEED = 720
--- how close you must be to the door for the prompt to appear (units)
+-- prompt only appears while aiming at the door within this range (units)
 local PROMPT_RANGE = 128
--- 3D2D scale: 72px font * 0.1 = 7.2 world units tall, readable up close
+-- 3D2D scale: 72px font * 0.1 = 7.2 world units tall
 local PROMPT_SCALE = 0.1
 
--- per-door fade state, keyed by EntIndex. alpha 0..255, plus the last
--- frame time so the fade is framerate-independent.
+-- per-door fade state, keyed by EntIndex
 local fadeState = {}
 
 -- resolve the player's +use key as a human-readable label
@@ -58,43 +59,59 @@ local function IsDoorOpen(door)
 	return false
 end
 
--- compute the 3D2D anchor on the door face nearest the viewer, mirroring
--- helix's DrawDoorInfo placement so the prompt sits on the door surface.
-local function GetDoorFace(door, clientPosition)
-	local position = door:LocalToWorld(door:OBBCenter())
-	local mins, maxs = door:GetCollisionBounds()
-	local size = maxs - mins
-	local trace = {
-		collisiongroup = COLLISION_GROUP_WORLD,
-		ignoreworld = true,
-		endpos = position
-	}
+-- anchor point on the door surface that faces the viewer. cast a ray from
+-- the door center toward the viewer and exit the door's OBB: the exit point
+-- is on the near face, and it follows the door's rotation when it swings.
+local function GetDoorFace(door, viewerPos)
+	local center = door:LocalToWorld(door:OBBCenter())
+	local dir = (viewerPos - center):GetNormalized()
 
-	if (size.z < size.x and size.z < size.y) then
-		trace.start = position - door:GetUp() * size.z
-	elseif (size.x < size.y) then
-		trace.start = position - door:GetForward() * size.x
-	else
-		trace.start = position - door:GetRight() * size.y
+	if (dir:LengthSqr() < 0.0001) then
+		return center, dir:Angle()
 	end
 
-	trace = util.TraceLine(trace)
+	-- direction in the door's local space
+	local localOrigin = door:WorldToLocal(center)
+	local localDir = door:WorldToLocal(center + dir) - localOrigin
 
-	local angles = trace.HitNormal:Angle()
+	local mins, maxs = door:GetCollisionBounds()
+
+	-- ray-box exit distance from the center (slab method)
+	local tExit = math.huge
+
+	for _, axis in ipairs({"x", "y", "z"}) do
+		local d = localDir[axis]
+
+		if (math.abs(d) > 0.0001) then
+			local bound = d > 0 and maxs[axis] or mins[axis]
+			local t = bound / d
+
+			if (t > 0 and t < tExit) then
+				tExit = t
+			end
+		end
+	end
+
+	if (tExit == math.huge) then
+		tExit = 0
+	end
+
+	-- just off the surface so it doesn't z-fight
+	local anchor = center + dir * (tExit + 2)
+
+	-- orient the text plane against the outward normal, upright
+	local angles = dir:Angle()
 	angles:RotateAroundAxis(angles:Forward(), 90)
 	angles:RotateAroundAxis(angles:Right(), 90)
-
-	-- pull the anchor just off the surface so it doesn't z-fight
-	local anchor = trace.HitPos + trace.HitNormal * 2
 
 	return anchor, angles
 end
 
-local function DrawPrompt(door, alpha, clientPosition)
+local function DrawPrompt(door, alpha, viewerPos)
 	local open = IsDoorOpen(door)
 	local text = GetUseKey() .. (open and " CLOSE" or " OPEN")
 
-	local anchor, angles = GetDoorFace(door, clientPosition)
+	local anchor, angles = GetDoorFace(door, viewerPos)
 
 	surface.SetFont(PROMPT_FONT)
 	local textWidth, textHeight = surface.GetTextSize(text)
@@ -124,14 +141,16 @@ hook.Add("PostDrawTranslucentRenderables", "ixCWDoorPrompt", function(bDepth, bS
 	end
 
 	-- the door under the crosshair, within use range
+	local shootPos = client:GetShootPos()
 	local trace = util.TraceLine({
-		start = client:GetShootPos(),
-		endpos = client:GetShootPos() + client:GetAimVector() * PROMPT_RANGE,
+		start = shootPos,
+		endpos = shootPos + client:GetAimVector() * PROMPT_RANGE,
 		filter = client
 	})
 
 	local target = trace.Entity
 	local now = RealTime()
+	local viewerPos = client:GetPos() + Vector(0, 0, 64)
 
 	-- advance every tracked door's fade toward its target alpha
 	for entIndex, state in pairs(fadeState) do
@@ -154,7 +173,7 @@ hook.Add("PostDrawTranslucentRenderables", "ixCWDoorPrompt", function(bDepth, bS
 		if (state.alpha <= 0) then
 			fadeState[entIndex] = nil
 		elseif (IsValid(door)) then
-			DrawPrompt(door, state.alpha, client:GetPos())
+			DrawPrompt(door, state.alpha, viewerPos)
 		end
 	end
 
