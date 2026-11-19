@@ -13,6 +13,12 @@
 
 local gradient = ix.util.GetMaterial("vgui/gradient-u")
 
+-- white effect line under the tooltip description: a touch smaller than
+-- ixCWMenuTiny (ScreenScale(12))
+surface.CreateFont("ixCWAttrEffect", {
+	font = ix.cw.font, size = ScreenScale(10), weight = 600, antialias = true, extended = true
+})
+
 -- one attribute row: icon left (Clockwork's spawnIcon), name + value bar +
 -- readout stacked on the right. label heights are measured from the actual
 -- fonts so nothing clips (ixCWMenuTiny renders ~36px at 1080p).
@@ -175,7 +181,7 @@ function PANEL:ShowTooltip()
 		if (!IsValid(self.effectLabel)) then
 			self.effectLabel = vgui.Create("DLabel")
 			self.effectLabel:SetDrawOnTop(true)
-			self.effectLabel:SetFont("ixCWMenuTiny")
+			self.effectLabel:SetFont("ixCWAttrEffect")
 			self.effectLabel:SetTextColor(color_white)
 			self.effectLabel:SetExpensiveShadow(1, ix.cw.shadow)
 			self.effectLabel:SetText(self.effect)
