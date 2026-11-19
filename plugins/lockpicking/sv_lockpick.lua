@@ -106,7 +106,7 @@ local function CanPickDoor(client, door)
 		return false, "That door isn't locked."
 	end
 
-	local reach = ix.config.Get("lockpickReach", 60)
+	local reach = ix.config.Get("lockpickReach", 32)
 
 	if (client:GetShootPos():DistToSqr(door:NearestPoint(client:GetShootPos())) > reach * reach) then
 		return false, "You're too far from the door."
