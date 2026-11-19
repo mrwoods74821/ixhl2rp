@@ -3,4 +3,4 @@
 -- effect is the white tooltip line; description is the amber flavor text.
 ATTRIBUTE.name = "Agility"
 ATTRIBUTE.description = "Your overall quickness and body coordination."
-ATTRIBUTE.effect = "SPEEDS UP TASKS AND TOOL AND WEAPON HANDLING"
+ATTRIBUTE.effect = "SPEEDS UP TASKS, TOOL USE, AND WEAPON HANDLING"
