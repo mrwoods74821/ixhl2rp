@@ -10,6 +10,14 @@ local function CreateSleepFont()
 		antialias = true,
 		extended = true
 	})
+
+	surface.CreateFont("ixSleepHintFont", {
+		font = "Times New Roman",
+		size = ScreenScale(11),
+		weight = 500,
+		antialias = true,
+		extended = true
+	})
 end
 
 CreateSleepFont()
@@ -46,6 +54,17 @@ hook.Add("HUDPaint", "ixSleepScreen", function()
 			"SLEEPING", "ixSleepFont",
 			w * 0.5, h * 0.5,
 			Color(170, 170, 170, textAlpha),
+			TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER
+		)
+
+		-- wake-up hint: the player's actual +use bind, or SPACEBAR
+		local useKey = input.LookupBinding("+use") or "E"
+		local hint = "PRESS " .. string.upper(useKey) .. " OR SPACEBAR TO WAKE UP"
+
+		draw.SimpleText(
+			hint, "ixSleepHintFont",
+			w * 0.5, h * 0.5 + ScreenScale(26),
+			Color(255, 255, 255, textAlpha),
 			TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER
 		)
 	end
