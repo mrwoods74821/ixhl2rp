@@ -99,7 +99,10 @@ function PANEL:SetAttribute(key, attribute)
 	self.maximum = attribute.maxValue or ix.config.Get("maxAttributes", 100)
 
 	self.nameLabel:SetText(L(attribute.name))
-	self:SetTooltip(L(attribute.description))
+
+	-- store the description for the mouse-following hover tooltip (same
+	-- behavior as ixCWAttributeRow in character creation)
+	self.description = L(attribute.description)
 
 	-- attribute icon: explicit image field wins, else the per-key material.
 	-- helix's stamina plugin registers end/stm/str; the hl2rp icon set names
@@ -140,7 +143,82 @@ function PANEL:GetNetBoost(character)
 	return boost
 end
 
+-- yellow tooltip that follows the mouse while hovering the row, matching
+-- ixCWAttributeRow in character creation. hover is detected by bounds in
+-- Think (not OnCursorEntered) because the bar/label children swallow cursor
+-- events, leaving only the row edges.
+function PANEL:ShowTooltip()
+	if (!self.description or self.description == "") then
+		return
+	end
+
+	if (!IsValid(self.tooltip)) then
+		-- parent to the TAB menu so it draws above the menu panels; a
+		-- parentless panel renders beneath them
+		local parent = IsValid(ix.gui.menu) and ix.gui.menu or nil
+		self.tooltip = vgui.Create("DLabel", parent)
+		self.tooltip:SetFont("ixCWMenuTiny")
+		self.tooltip:SetTextColor(ix.cw.information)
+		self.tooltip:SetExpensiveShadow(1, ix.cw.shadow)
+		self.tooltip:SetText(self.description)
+		self.tooltip:SizeToContents()
+		self.tooltip:SetMouseInputEnabled(false)
+		self.tooltip:SetKeyboardInputEnabled(false)
+	end
+
+	self.tooltip:SetVisible(true)
+	self.tooltip:MoveToFront()
+end
+
+function PANEL:HideTooltip()
+	if (IsValid(self.tooltip)) then
+		self.tooltip:SetVisible(false)
+	end
+end
+
+function PANEL:OnRemove()
+	if (IsValid(self.tooltip)) then
+		self.tooltip:Remove()
+	end
+end
+
 function PANEL:Think()
+	-- hover test against the whole row's screen bounds so the icon, name,
+	-- bar and readout all trigger the tooltip
+	local hovering = false
+
+	if (self.description and self.description != "" and self:IsVisible()) then
+		local rx, ry = self:LocalToScreen(0, 0)
+		local rw, rh = self:GetSize()
+		local mx, my = gui.MousePos()
+
+		hovering = mx >= rx and mx <= rx + rw and my >= ry and my <= ry + rh
+	end
+
+	if (hovering) then
+		self:ShowTooltip()
+	else
+		self:HideTooltip()
+	end
+
+	if (IsValid(self.tooltip) and self.tooltip:IsVisible()) then
+		local mx, my = gui.MousePos()
+		local w, h = self.tooltip:GetSize()
+		local x, y = mx + ix.cw.S(14), my + ix.cw.S(14)
+
+		-- keep the tooltip on screen
+		if (x + w > ScrW()) then
+			x = mx - w - ix.cw.S(14)
+		end
+
+		if (y + h > ScrH()) then
+			y = my - h - ix.cw.S(14)
+		end
+
+		self.tooltip:SetPos(x, y)
+		self.tooltip:MoveToFront()
+	end
+
 	local character = LocalPlayer():GetCharacter()
 
 	if (!character or !self.attributeKey) then
