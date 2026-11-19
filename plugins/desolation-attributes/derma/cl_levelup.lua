@@ -12,11 +12,11 @@ local BAR_SPACING = 6
 local BAR_LIFETIME = 4
 local SLIDE_TIME = 0.35
 
--- LEVEL UP uses the desolation Mailart Rubberstamp face, smaller than the
--- white attribute name
+-- LEVEL UP uses the desolation Mailart Rubberstamp face, same size as the
+-- white attribute name (ixCWMenuSmall is ScreenScale(14))
 surface.CreateFont("ixAttrLevelUpText", {
 	font = ix.cw.font or "Mailart Rubberstamp",
-	size = 20,
+	size = ScreenScale(14),
 	weight = 600,
 	antialias = true,
 	extended = true
