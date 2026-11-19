@@ -2,29 +2,26 @@
 Schema.name = "HL2 RP"
 Schema.author = "nebulous.cloud"
 Schema.description = "A schema based on Half-Life 2."
-
--- character menu logo (clockwork hl2rp's hl2rp2019 logo, copied into content)
 Schema.logo = "desolation/gui/logo.png"
 
 -- Include netstream
 ix.util.Include("libs/thirdparty/sh_netstream2.lua")
-
 ix.util.Include("sh_configs.lua")
 ix.util.Include("sh_commands.lua")
-
 ix.util.Include("cl_schema.lua")
 ix.util.Include("cl_hooks.lua")
 ix.util.Include("sh_hooks.lua")
 ix.util.Include("sh_voices.lua")
 ix.util.Include("sv_schema.lua")
 ix.util.Include("sv_hooks.lua")
-
 ix.util.Include("meta/sh_player.lua")
 ix.util.Include("meta/sv_player.lua")
 ix.util.Include("meta/sh_character.lua")
 
 ix.flag.Add("v", "Access to light blackmarket goods.")
 ix.flag.Add("V", "Access to heavy blackmarket goods.")
+ix.flag.Add("s", "Access to the spawnmenu.")
+ix.flag.Add("c", "Access to the context menu.")
 
 ix.anim.SetModelClass("models/eliteghostcp.mdl", "metrocop")
 ix.anim.SetModelClass("models/eliteshockcp.mdl", "metrocop")

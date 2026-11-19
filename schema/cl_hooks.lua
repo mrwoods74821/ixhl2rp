@@ -341,3 +341,22 @@ do
 		return quadarc
 	end
 end
+
+-- spawnmenu / context menu access is flag-gated: "s" for the spawnmenu,
+-- "c" for the context menu. no character (char menu) or missing flag
+-- blocks the menu. grant the flags to staff characters (/CharGiveFlag).
+function Schema:SpawnMenuOpen()
+	local character = LocalPlayer():GetCharacter()
+
+	if (!character or !character:HasFlags("s")) then
+		return false
+	end
+end
+
+function Schema:ContextMenuOpen()
+	local character = LocalPlayer():GetCharacter()
+
+	if (!character or !character:HasFlags("c")) then
+		return false
+	end
+end
