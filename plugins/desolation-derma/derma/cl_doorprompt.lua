@@ -83,6 +83,42 @@ local function IsDoorMoving(door, state, dt)
 	return moving
 end
 
+-- spawn flags (Source SDK doors.h):
+--   256  SF_DOOR_PUSE   — opens via the player's +use button (use-in-radius)
+--   1024 SF_DOOR_PTOUCH — opens when a player touches it
+--   2048 SF_DOOR_LOCKED — initially locked (runtime lock is m_bLocked)
+--   32768 SF_DOOR_IGNORE_USE — completely ignores +use
+local SF_DOOR_PUSE = 256
+local SF_DOOR_PTOUCH = 1024
+local SF_DOOR_IGNORE_USE = 32768
+
+-- should this door show a prompt to this viewer at all?
+--  * touch-opens doors (1024) open automatically: never any text.
+--  * doors without the +use flags (256/1024) are Combine-operated (the
+--    schema's PlayerUseDoor force-opens exactly those for Combine): only
+--    Combine players see a prompt on them.
+--  * doors that ignore +use entirely: no text.
+local function ShouldShowPrompt(door, client)
+	if (door:HasSpawnFlags(SF_DOOR_PTOUCH) or door:HasSpawnFlags(SF_DOOR_IGNORE_USE)) then
+		return false
+	end
+
+	if (!door:HasSpawnFlags(SF_DOOR_PUSE) and !door:HasSpawnFlags(SF_DOOR_PTOUCH)) then
+		return client:IsCombine()
+	end
+
+	return true
+end
+
+-- the word to display: LOCKED while locked, otherwise OPEN/CLOSE by state.
+local function GetPromptText(door, bOpen)
+	if (door:IsLocked()) then
+		return "LOCKED"
+	end
+
+	return bOpen and "CLOSE" or "OPEN"
+end
+
 -- the door's flat face: its thinnest OBB axis is the surface normal. the
 -- panel is fixed to the door (uses the door's own axes), so it swings with
 -- the door and stays parallel to the surface instead of billboarding.
@@ -194,8 +230,8 @@ local function DrawTextPanel(anchor, angles, text, textWidth, textHeight, alpha)
 	cam.End3D2D()
 end
 
-local function DrawPrompt(door, alpha, bOpen)
-	local text = bOpen and "CLOSE" or "OPEN"
+local function DrawPrompt(door, alpha, displayText)
+	local text = displayText or "OPEN"
 
 	surface.SetFont(PROMPT_FONT)
 	local textWidth, textHeight = surface.GetTextSize(text)
@@ -244,7 +280,7 @@ hook.Add("PostDrawTranslucentRenderables", "ixCWDoorPrompt", function(bDepth, bS
 		local dt = now - (state.lastTime or now)
 		state.lastTime = now
 
-		local bTargeted = IsValid(door) and door == target and door:IsDoor() and !door:GetNetVar("disabled")
+		local bTargeted = IsValid(door) and door == target and door:IsDoor() and !door:GetNetVar("disabled") and ShouldShowPrompt(door, client)
 		local bMoving = IsValid(door) and IsDoorMoving(door, state, dt)
 
 		-- target alpha: full when targeted and still, zero otherwise. while
@@ -268,22 +304,22 @@ hook.Add("PostDrawTranslucentRenderables", "ixCWDoorPrompt", function(bDepth, bS
 			state.alpha = math.max(state.alpha - speed * dt, wanted)
 		end
 
-		-- latch the displayed OPEN/CLOSE text: only refresh it while the panel
-		-- is fully hidden, so the word never changes mid-fade. the switch lands
-		-- during the quick motion fade-out and shows the new word on fade-in.
+		-- latch the displayed word: only refresh it while the panel is fully
+		-- hidden, so it never changes mid-fade. the switch lands during the
+		-- quick motion fade-out and shows the new word on fade-in.
 		if (IsValid(door) and state.alpha <= 0) then
-			state.displayOpen = IsDoorOpen(door)
+			state.displayText = GetPromptText(door, IsDoorOpen(door))
 		end
 
 		if (state.alpha <= 0 and !bTargeted) then
 			fadeState[entIndex] = nil
 		elseif (IsValid(door) and state.alpha > 0) then
-			DrawPrompt(door, state.alpha, state.displayOpen)
+			DrawPrompt(door, state.alpha, state.displayText)
 		end
 	end
 
-	-- start tracking the aimed door if it's new
-	if (IsValid(target) and target:IsDoor() and !target:GetNetVar("disabled") and !fadeState[target:EntIndex()]) then
+	-- start tracking the aimed door if it's new and eligible for a prompt
+	if (IsValid(target) and target:IsDoor() and !target:GetNetVar("disabled") and ShouldShowPrompt(target, client) and !fadeState[target:EntIndex()]) then
 		fadeState[target:EntIndex()] = {alpha = 0, lastTime = now}
 	end
 end)
