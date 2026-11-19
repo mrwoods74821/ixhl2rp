@@ -1,9 +1,10 @@
--- desolation door prompt: when you look at a door up close, "<use> OPEN"
--- fades in on the door face in the Mailart face; once the door is open it
--- reads CLOSE. the text is anchored to the door's player-facing surface,
--- so it stays glued to the door (and swings with it) as you look around.
--- purely presentational — open/close still goes through helix's PlayerUse
--- path, so access checks stay server-side.
+-- desolation door prompt: when you look at a door up close, "OPEN" fades in
+-- on the door face in the Mailart face; once the door is open it reads
+-- "CLOSE". the panel is fixed to the door surface (swings with it, stays
+-- parallel to the face). while the door is moving the text fades out
+-- quickly, then fades back in quickly once it stops. purely presentational
+-- — open/close still goes through helix's PlayerUse path, so access checks
+-- stay server-side.
 
 local PROMPT_FONT = "ixCWDoorPrompt"
 
@@ -15,35 +16,32 @@ surface.CreateFont(PROMPT_FONT, {
 	extended = true
 })
 
--- fade speed (alpha units per second). ~0.35s to full, ~0.35s to gone.
-local FADE_SPEED = 720
+-- fade speeds (alpha units per second)
+local FADE_IN_SPEED = 720     -- ~0.35s to full when first looking at a still door
+local FADE_OUT_SPEED = 720    -- ~0.35s to gone when looking away
+local MOVE_FADE_SPEED = 2400  -- ~0.1s to hide while the door is moving
+local MOVE_RETURN_SPEED = 2400 -- ~0.1s to return once the door stops moving
 -- prompt only appears while aiming at the door within this range (units)
 local PROMPT_RANGE = 128
 -- 3D2D scale: 72px font * 0.1 = 7.2 world units tall
 local PROMPT_SCALE = 0.1
+-- angular/linear speed thresholds above which a door counts as "moving"
+local MOVE_ANG_THRESHOLD = 2     -- degrees per second
+local MOVE_POS_THRESHOLD = 2     -- units per second
 
--- per-door fade state, keyed by EntIndex
+-- per-door state, keyed by EntIndex: alpha, lastTime, lastAngles, lastPos, moving
 local fadeState = {}
+ix.cw.doorPromptState = fadeState
 
--- resolve the player's +use key as a human-readable label
-local function GetUseKey()
-	local binding = input.LookupBinding("+use")
-
-	if (!binding or binding == "") then
-		return "USE"
-	end
-
-	return string.upper(binding)
-end
-
--- is this door currently open? prop_door_rotating doesn't network m_bOpen
--- to the client, but its animation sequence does: "open"/"openbar" mean
--- open, "idle"/"locked" mean closed. func_door types expose m_bOpen.
+-- door state enum (prop_door_rotating m_eDoorState): 0 closed, 1 opening,
+-- 2 open, 3 closing. func_door_rotating doesn't expose it, so fall back to
+-- the animation sequence name there.
 local function IsDoorOpen(door)
-	local open = door:GetInternalVariable("m_bOpen")
+	local state = door:GetInternalVariable("m_eDoorState")
 
-	if (open != nil) then
-		return open == true or open == 1
+	if (state != nil) then
+		-- opening (1) counts as open so the prompt reads CLOSE as it swings
+		return state == 1 or state == 2
 	end
 
 	local seqName = door:GetSequenceName(door:GetSequence())
@@ -59,74 +57,79 @@ local function IsDoorOpen(door)
 	return false
 end
 
--- anchor point on the door surface that faces the viewer. cast a ray from
--- the door center toward the viewer and exit the door's OBB: the exit point
--- is on the near face, and it follows the door's rotation when it swings.
-local function GetDoorFace(door, viewerPos)
+-- is the door physically moving right now? measure angle + position delta
+-- since the last frame. works for both func_ and prop_ door types (both
+-- rotate via angle change; velocity/sequence/cycle stay static).
+local function IsDoorMoving(door, state, dt)
+	local angles = door:GetAngles()
+	local pos = door:GetPos()
+
+	local moving = false
+
+	if (state.lastAngles and dt > 0) then
+		local dYaw = math.abs(math.AngleDifference(angles.y, state.lastAngles.y))
+		local dPitch = math.abs(math.AngleDifference(angles.p, state.lastAngles.p))
+		local dRoll = math.abs(math.AngleDifference(angles.r, state.lastAngles.r))
+		local angSpeed = (dYaw + dPitch + dRoll) / dt
+
+		local posSpeed = pos:Distance(state.lastPos or pos) / dt
+
+		moving = angSpeed > MOVE_ANG_THRESHOLD or posSpeed > MOVE_POS_THRESHOLD
+	end
+
+	state.lastAngles = angles
+	state.lastPos = pos
+
+	return moving
+end
+
+-- the door's flat face: its thinnest OBB axis is the surface normal. the
+-- panel is fixed to the door (uses the door's own axes), so it swings with
+-- the door and stays parallel to the surface instead of billboarding.
+-- returns center, outward unit normal, in-plane up unit vector, half-thickness.
+local function GetDoorPlane(door)
 	local center = door:LocalToWorld(door:OBBCenter())
-	local dir = (viewerPos - center):GetNormalized()
-
-	if (dir:LengthSqr() < 0.0001) then
-		return center, dir:Angle()
-	end
-
-	-- direction in the door's local space
-	local localOrigin = door:WorldToLocal(center)
-	local localDir = door:WorldToLocal(center + dir) - localOrigin
-
 	local mins, maxs = door:GetCollisionBounds()
+	local size = maxs - mins
 
-	-- ray-box exit distance from the center (slab method)
-	local tExit = math.huge
-
-	for _, axis in ipairs({"x", "y", "z"}) do
-		local d = localDir[axis]
-
-		if (math.abs(d) > 0.0001) then
-			local bound = d > 0 and maxs[axis] or mins[axis]
-			local t = bound / d
-
-			if (t > 0 and t < tExit) then
-				tExit = t
-			end
-		end
+	-- thinnest local axis = the face normal
+	local axis, thickness
+	if (size.x <= size.y and size.x <= size.z) then
+		axis, thickness = door:GetForward(), size.x
+	elseif (size.y <= size.x and size.y <= size.z) then
+		axis, thickness = door:GetRight(), size.y
+	else
+		axis, thickness = door:GetUp(), size.z
 	end
 
-	if (tExit == math.huge) then
-		tExit = 0
-	end
-
-	-- just off the surface so it doesn't z-fight
-	local anchor = center + dir * (tExit + 2)
-
-	-- orient the readable face TOWARD the viewer, upright. 3D2D text is
-	-- single-sided (the official ENTITY:Draw example draws front+back
-	-- separately), so the plane normal must point at the viewer. verified
-	-- against the Source SDK AngleVectors/VectorAngles: with right = up x dir
-	-- and angles = right:AngleEx(right x up), the readable normal equals dir
-	-- and the text stays upright for horizontal viewing.
+	-- in-plane up: world up projected onto the face plane (keeps text upright)
 	local worldUp = Vector(0, 0, 1)
-	local right = worldUp:Cross(dir):GetNormalized()
+	local up = worldUp - axis * worldUp:Dot(axis)
+
+	if (up:LengthSqr() < 0.0001) then
+		-- horizontal door (normal ~ world up); use the door forward as up
+		up = door:GetForward()
+	end
+
+	up = up:GetNormalized()
+
+	return center, axis:GetNormalized(), up, thickness * 0.5
+end
+
+-- build a 3D2D angle whose readable face points along `normal`, upright
+-- along `up`. verified against Source SDK AngleVectors/VectorAngles:
+-- right = up x normal ; angles = right:AngleEx(right x up).
+local function FaceAngles(normal, up)
+	local right = up:Cross(normal):GetNormalized()
 
 	if (right:LengthSqr() < 0.0001) then
-		-- looking straight up/down at the door; pick an arbitrary horizontal right
 		right = Vector(1, 0, 0)
 	end
 
-	local angles = right:AngleEx(right:Cross(worldUp))
-
-	return anchor, angles
+	return right:AngleEx(right:Cross(up))
 end
 
-local function DrawPrompt(door, alpha, viewerPos)
-	local open = IsDoorOpen(door)
-	local text = GetUseKey() .. (open and " CLOSE" or " OPEN")
-
-	local anchor, angles = GetDoorFace(door, viewerPos)
-
-	surface.SetFont(PROMPT_FONT)
-	local textWidth, textHeight = surface.GetTextSize(text)
-
+local function DrawTextPanel(anchor, angles, text, textWidth, textHeight, alpha)
 	cam.Start3D2D(anchor, angles, PROMPT_SCALE)
 		-- soft shadow for legibility against any door material
 		surface.SetTextColor(0, 0, 0, alpha * 0.6)
@@ -138,6 +141,30 @@ local function DrawPrompt(door, alpha, viewerPos)
 		surface.SetTextPos(-textWidth * 0.5, -textHeight * 0.5)
 		surface.DrawText(text)
 	cam.End3D2D()
+end
+
+local function DrawPrompt(door, alpha, bOpen)
+	local text = bOpen and "CLOSE" or "OPEN"
+
+	surface.SetFont(PROMPT_FONT)
+	local textWidth, textHeight = surface.GetTextSize(text)
+
+	local center, normal, up, halfThick = GetDoorPlane(door)
+	local offset = halfThick + 2
+
+	-- shift the panel up the door face a bit (toward the top, above the handle)
+	local mins, maxs = door:GetCollisionBounds()
+	local size = maxs - mins
+	local faceHeight = math.max(size.x, size.y, size.z)
+	center = center + up * (faceHeight * 0.18)
+
+	-- front face: readable from the +normal side
+	local frontAnchor = center + normal * offset
+	DrawTextPanel(frontAnchor, FaceAngles(normal, up), text, textWidth, textHeight, alpha)
+
+	-- back face: readable from the -normal side (3D2D text is single-sided)
+	local backAnchor = center - normal * offset
+	DrawTextPanel(backAnchor, FaceAngles(-normal, up), text, textWidth, textHeight, alpha)
 end
 
 hook.Add("PostDrawTranslucentRenderables", "ixCWDoorPrompt", function(bDepth, bSkybox)
@@ -161,30 +188,48 @@ hook.Add("PostDrawTranslucentRenderables", "ixCWDoorPrompt", function(bDepth, bS
 
 	local target = trace.Entity
 	local now = RealTime()
-	local viewerPos = client:GetPos() + Vector(0, 0, 64)
 
 	-- advance every tracked door's fade toward its target alpha
 	for entIndex, state in pairs(fadeState) do
 		local door = Entity(entIndex)
-		local wanted = 0
-
-		if (IsValid(door) and door == target and door:IsDoor() and !door:GetNetVar("disabled")) then
-			wanted = 255
-		end
-
 		local dt = now - (state.lastTime or now)
 		state.lastTime = now
 
-		if (state.alpha < wanted) then
-			state.alpha = math.min(state.alpha + FADE_SPEED * dt, wanted)
-		elseif (state.alpha > wanted) then
-			state.alpha = math.max(state.alpha - FADE_SPEED * dt, wanted)
+		local bTargeted = IsValid(door) and door == target and door:IsDoor() and !door:GetNetVar("disabled")
+		local bMoving = IsValid(door) and IsDoorMoving(door, state, dt)
+
+		-- target alpha: full when targeted and still, zero otherwise. while
+		-- the door is moving we fade out fast; once it stops we fade back in.
+		local wanted = (bTargeted and !bMoving) and 255 or 0
+		local speed
+
+		if (wanted > state.alpha) then
+			-- returning after a move is quick; first appearance is normal
+			speed = state.wasMoving and MOVE_RETURN_SPEED or FADE_IN_SPEED
+		else
+			-- moving doors hide quickly; looking away uses the normal fade
+			speed = (bTargeted and bMoving) and MOVE_FADE_SPEED or FADE_OUT_SPEED
 		end
 
-		if (state.alpha <= 0) then
+		state.wasMoving = bMoving
+
+		if (state.alpha < wanted) then
+			state.alpha = math.min(state.alpha + speed * dt, wanted)
+		elseif (state.alpha > wanted) then
+			state.alpha = math.max(state.alpha - speed * dt, wanted)
+		end
+
+		-- latch the displayed OPEN/CLOSE text: only refresh it while the panel
+		-- is fully hidden, so the word never changes mid-fade. the switch lands
+		-- during the quick motion fade-out and shows the new word on fade-in.
+		if (IsValid(door) and state.alpha <= 0) then
+			state.displayOpen = IsDoorOpen(door)
+		end
+
+		if (state.alpha <= 0 and !bTargeted) then
 			fadeState[entIndex] = nil
-		elseif (IsValid(door)) then
-			DrawPrompt(door, state.alpha, viewerPos)
+		elseif (IsValid(door) and state.alpha > 0) then
+			DrawPrompt(door, state.alpha, state.displayOpen)
 		end
 	end
 
