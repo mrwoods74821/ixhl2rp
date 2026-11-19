@@ -165,10 +165,10 @@ PANEL = {}
 function PANEL:Init()
 	createFonts()
 
-	-- desolation header
+	-- vector error header
 	local title = self:Add("DLabel")
 	title:SetFont("ixCWDirectoryTitle")
-	title:SetText(("Desolation."):utf8upper())
+	title:SetText(("Vector Error"):utf8upper())
 	title:SetTextColor(ix.cw.information)
 	title:SetExpensiveShadow(1, ix.cw.shadow)
 	title:SetContentAlignment(5)

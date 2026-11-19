@@ -254,20 +254,13 @@ function PANEL:Init()
 	self.coverArt:SetPos(scrW, scrH * 0.5 - coverH * 0.5)
 	self.coverArt:SetAlpha(0)
 
-	-- title block: white "Desolation." title, yellow subtitle, author credit
+	-- title block: white "VECTOR ERROR" title, author credit
 	self.titleLabel = self:Add("DLabel")
 	self.titleLabel:SetFont("ixDesolationMenuHuge")
 	self.titleLabel:SetTextColor(color_white)
 	self.titleLabel:SetExpensiveShadow(1, CW_SHADOW)
-	self.titleLabel:SetText("Desolation.")
+	self.titleLabel:SetText("VECTOR ERROR")
 	self.titleLabel:SizeToContents()
-
-	self.subLabel = self:Add("DLabel")
-	self.subLabel:SetFont("ixDesolationMenuSub")
-	self.subLabel:SetTextColor(CW_INFORMATION)
-	self.subLabel:SetExpensiveShadow(1, CW_SHADOW)
-	self.subLabel:SetText("Half-Life 2 Roleplay")
-	self.subLabel:SizeToContents()
 
 	-- intro fraction: drives ONLY the title card + cover art slide/fade.
 	-- starts at 0 (hidden); the container animates it to 1 after load. the
@@ -332,15 +325,8 @@ function PANEL:ResetTextAndPositions()
 
 	if (self.logoMaterial) then
 		self.logoImage:SetPos(centerX - self.logoImage:GetWide() * 0.5, scrH * 0.4 - self.logoImage:GetTall() * 0.5)
-		self.subLabel:SetPos(centerX - self.subLabel:GetWide() * 0.5,
-			self.logoImage.y + self.logoImage:GetTall() + 8)
 	else
-		self.titleLabel:SetPos(centerX - self.titleLabel:GetWide() * 0.5, scrH * 0.4)
-
-		-- subtitle right-aligned to the title's right edge, tucked close
-		local titleRight = self.titleLabel.x + self.titleLabel:GetWide()
-		self.subLabel:SetPos(titleRight - self.subLabel:GetWide(),
-			self.titleLabel.y + self.titleLabel:GetTall() - ix.cw.S(10))
+		self.titleLabel:SetPos(centerX - self.titleLabel:GetWide() * 0.5, scrH * 0.62)
 	end
 
 	-- NEW anchored at quarter width, LOAD at three-quarter width (left edges,
@@ -410,7 +396,6 @@ function PANEL:OnDim()
 
 	if (IsValid(self.logoImage)) then self.logoImage:SetVisible(false) end
 	if (IsValid(self.titleLabel)) then self.titleLabel:SetVisible(false) end
-	self.subLabel:SetVisible(false)
 end
 
 function PANEL:OnUndim()
@@ -423,7 +408,6 @@ function PANEL:OnUndim()
 
 	if (IsValid(self.logoImage)) then self.logoImage:SetVisible(true) end
 	if (IsValid(self.titleLabel)) then self.titleLabel:SetVisible(true) end
-	self.subLabel:SetVisible(true)
 
 	-- we may have just deleted a character so update the status of the return button
 	self.bUsingCharacter = LocalPlayer().GetCharacter and LocalPlayer():GetCharacter()
@@ -460,7 +444,6 @@ function PANEL:Think()
 
 	if (IsValid(self.logoImage)) then self.logoImage:SetAlpha(cardAlpha) end
 	if (IsValid(self.titleLabel)) then self.titleLabel:SetAlpha(cardAlpha) end
-	self.subLabel:SetAlpha(cardAlpha)
 
 	-- coverart slides in from the right and fades on the intro curve:
 	-- fraction 1 = centered on screen, 0 = fully offscreen right
