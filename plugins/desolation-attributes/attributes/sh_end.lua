@@ -3,4 +3,4 @@
 -- overrides the helix stamina plugin's definition (gamemode plugins load
 -- after helix plugins, and LoadFromDir reuses the existing attribute table).
 ATTRIBUTE.name = "Endurance"
-ATTRIBUTE.description = "How much damage you can withstand before going down."
+ATTRIBUTE.description = "How much damage you can withstand. Increases your damage resistance. Level up by taking damage."
