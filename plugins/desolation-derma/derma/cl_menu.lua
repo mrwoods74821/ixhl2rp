@@ -35,7 +35,7 @@ local tabNames = {
 
 -- fixed middle-group order; unlisted tabs follow alphabetically.
 -- scoreboard/config are pinned to the bottom group instead (pinnedTabs).
-local tabListOrder = {"business", "crafting", "inv", "help", "settings"}
+local tabListOrder = {"attributes", "business", "crafting", "inv", "help", "settings"}
 
 -- bottom-left pinned group, in order: Scoreboard, Community, System.
 -- community is a URL button, the others are real tabs pulled out of the
@@ -55,6 +55,7 @@ local sectionIcons = {
 -- menu item tooltips (clockwork language fallbacks)
 local tabTips = {
 	you = "View your character's information.",
+	attributes = "View your character's attributes.",
 	inv = "View the items your character is carrying.",
 	classes = "Select a class within your faction.",
 	business = "Purchase goods and shipments.",
