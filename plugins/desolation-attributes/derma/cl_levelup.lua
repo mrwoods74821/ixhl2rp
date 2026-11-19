@@ -208,6 +208,9 @@ net.Receive("ixAttrLevelUp", function()
 	local key = net.ReadString()
 	local level = net.ReadUInt(8)
 
+	-- random level-up chime (ambient/levelup/ambient_chimes_1..19.mp3)
+	surface.PlaySound("ambient/levelup/ambient_chimes_" .. math.random(1, 19) .. ".mp3")
+
 	manager.Add(key, level)
 end)
 
