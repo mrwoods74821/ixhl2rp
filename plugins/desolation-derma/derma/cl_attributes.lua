@@ -101,8 +101,10 @@ function PANEL:SetAttribute(key, attribute)
 	self.nameLabel:SetText(L(attribute.name))
 
 	-- store the description for the mouse-following hover tooltip (same
-	-- behavior as ixCWAttributeRow in character creation)
+	-- behavior as ixCWAttributeRow in character creation). the level hint is
+	-- separate text, shown beneath the description in its own label.
 	self.description = L(attribute.description)
+	self.levelHint = attribute.levelHint and L(attribute.levelHint) or nil
 
 	-- attribute icon: explicit image field wins, else the per-key material.
 	-- helix's stamina plugin registers end/stm/str; the hl2rp icon set names
@@ -167,6 +169,27 @@ function PANEL:ShowTooltip()
 		self.tooltip:SetKeyboardInputEnabled(false)
 	end
 
+	-- level hint: separate label beneath the description, white so it reads
+	-- as distinct text rather than part of the amber description
+	if (self.levelHint and self.levelHint != "") then
+		if (!IsValid(self.hintLabel)) then
+			self.hintLabel = vgui.Create("DLabel")
+			self.hintLabel:SetDrawOnTop(true)
+			self.hintLabel:SetFont("ixCWMenuTiny")
+			self.hintLabel:SetTextColor(color_white)
+			self.hintLabel:SetExpensiveShadow(1, ix.cw.shadow)
+			self.hintLabel:SetText(self.levelHint)
+			self.hintLabel:SizeToContents()
+			self.hintLabel:SetMouseInputEnabled(false)
+			self.hintLabel:SetKeyboardInputEnabled(false)
+		end
+
+		self.hintLabel:SetVisible(true)
+		self.hintLabel:MoveToFront()
+	elseif (IsValid(self.hintLabel)) then
+		self.hintLabel:SetVisible(false)
+	end
+
 	self.tooltip:SetVisible(true)
 	self.tooltip:MoveToFront()
 end
@@ -175,11 +198,19 @@ function PANEL:HideTooltip()
 	if (IsValid(self.tooltip)) then
 		self.tooltip:SetVisible(false)
 	end
+
+	if (IsValid(self.hintLabel)) then
+		self.hintLabel:SetVisible(false)
+	end
 end
 
 function PANEL:OnRemove()
 	if (IsValid(self.tooltip)) then
 		self.tooltip:Remove()
+	end
+
+	if (IsValid(self.hintLabel)) then
+		self.hintLabel:Remove()
 	end
 end
 
@@ -205,6 +236,15 @@ function PANEL:Think()
 	if (IsValid(self.tooltip) and self.tooltip:IsVisible()) then
 		local mx, my = gui.MousePos()
 		local w, h = self.tooltip:GetSize()
+
+		-- total block height includes the hint label when present
+		local hintH = 0
+
+		if (IsValid(self.hintLabel) and self.hintLabel:IsVisible()) then
+			hintH = self.hintLabel:GetTall() + ix.cw.S(2)
+		end
+
+		local totalH = h + hintH
 		local x, y = mx + ix.cw.S(14), my + ix.cw.S(14)
 
 		-- keep the tooltip on screen
@@ -212,12 +252,17 @@ function PANEL:Think()
 			x = mx - w - ix.cw.S(14)
 		end
 
-		if (y + h > ScrH()) then
-			y = my - h - ix.cw.S(14)
+		if (y + totalH > ScrH()) then
+			y = my - totalH - ix.cw.S(14)
 		end
 
 		self.tooltip:SetPos(x, y)
 		self.tooltip:MoveToFront()
+
+		if (IsValid(self.hintLabel) and self.hintLabel:IsVisible()) then
+			self.hintLabel:SetPos(x, y + h + ix.cw.S(2))
+			self.hintLabel:MoveToFront()
+		end
 	end
 
 	local character = LocalPlayer():GetCharacter()
