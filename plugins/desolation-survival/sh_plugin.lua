@@ -324,9 +324,9 @@ else
 	end
 
 	-- display order top-to-bottom: Hunger, Thirst, Sleep
-	RegisterAlert("hunger", "desolation/icons/hunger.png", {0.6, 0.3, 0.1}, 1)
-	RegisterAlert("thirst", "desolation/icons/thirst.png", {0.7, 0.5, 0.3, 0.1}, 2)
-	RegisterAlert("fatigue", "desolation/icons/fatigue.png", {0.5, 0.1}, 3)
+	RegisterAlert("hunger", "vectorerror/icons/hunger.png", {0.6, 0.3, 0.1}, 1)
+	RegisterAlert("thirst", "vectorerror/icons/thirst.png", {0.7, 0.5, 0.3, 0.1}, 2)
+	RegisterAlert("fatigue", "vectorerror/icons/fatigue.png", {0.5, 0.1}, 3)
 
 	-- dev command: preview every survival alert icon and replay its wiggle.
 	--   ix_survival_preview 1  -> force all icons shown + wiggle

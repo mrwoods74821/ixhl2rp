@@ -152,10 +152,10 @@ function ix.cw.Slice(path, corner)
 end
 
 -- grunge backgrounds used across the menus
-ix.cw.bgTransparent = ix.cw.Slice("desolation/gui/transparent.png", 20)
-ix.cw.bgSmall = ix.cw.Slice("desolation/gui/small.png", 6)
-ix.cw.bgSmallDark = ix.cw.Slice("desolation/gui/small_dark.png", 6)
-ix.cw.bgLarge = ix.cw.Slice("desolation/gui/large.png", 28)
+ix.cw.bgTransparent = ix.cw.Slice("vectorerror/gui/transparent.png", 20)
+ix.cw.bgSmall = ix.cw.Slice("vectorerror/gui/small.png", 6)
+ix.cw.bgSmallDark = ix.cw.Slice("vectorerror/gui/small_dark.png", 6)
+ix.cw.bgLarge = ix.cw.Slice("vectorerror/gui/large.png", 28)
 
 -- cwLabelButton: plain text button, amber hover, grey disabled
 DEFINE_BASECLASS("DButton")
@@ -461,7 +461,7 @@ function PANEL:Init()
 	-- no row-wide background/border: only the bar itself is outlined
 	self:SetPaintBackground(false)
 
-	-- attribute icon (desolation/attributes/<name>.png), left of the row
+	-- attribute icon (vectorerror/attributes/<name>.png), left of the row
 	self.icon = self:Add("DImage")
 	self.icon:SetSize(ix.cw.S(32), ix.cw.S(32))
 	self.icon:Dock(LEFT)
@@ -522,7 +522,7 @@ local attributeIcons = {
 
 function PANEL:SetAttribute(key)
 	local name = attributeIcons[key] or key
-	local path = "desolation/attributes/" .. name .. ".png"
+	local path = "vectorerror/attributes/" .. name .. ".png"
 
 	if (file.Exists("materials/" .. path, "GAME")) then
 		self.icon:SetMaterial(Material(path, "smooth"))

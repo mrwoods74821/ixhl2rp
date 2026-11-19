@@ -16,8 +16,8 @@ local DAMAGE_MAX_ALPHA = 210
 local DAMAGE_PULSE_PERIOD = 3 -- seconds per full pulse cycle
 local DAMAGE_PULSE_DEPTH = 0.55 -- pulse swings alpha down by up to 55%
 
-local SCREEN_DAMAGE = Material("desolation/hud/screendamage.png", "smooth")
-local VIGNETTE = Material("desolation/hud/vignette.png", "smooth")
+local SCREEN_DAMAGE = Material("vectorerror/hud/screendamage.png", "smooth")
+local VIGNETTE = Material("vectorerror/hud/vignette.png", "smooth")
 local VIGNETTE_MAX_ALPHA = 255 -- permanent overlay; crossfades with screendamage
 
 -- bleeding overlay: visible only while bleeding; starts faint and grows
@@ -27,9 +27,9 @@ local BLEED_MIN_ALPHA = 40 -- faint tint the moment bleeding starts
 local BLEED_MAX_ALPHA = 200 -- near-death intensity
 
 local ICONS = {
-	health = Material("desolation/hud/health.png", "smooth"),
-	stm = Material("desolation/hud/stamina.png", "smooth"),
-	armor = Material("desolation/hud/armor.png", "smooth")
+	health = Material("vectorerror/hud/health.png", "smooth"),
+	stm = Material("vectorerror/hud/stamina.png", "smooth"),
+	armor = Material("vectorerror/hud/armor.png", "smooth")
 }
 
 -- survival need alerts: small icons that pop in with a brief side-to-side

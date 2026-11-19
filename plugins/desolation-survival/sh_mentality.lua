@@ -367,7 +367,7 @@ else
 	ix.survival.alerts = ix.survival.alerts or {}
 
 	local def = {
-		material = Material("desolation/icons/mentality.png", "smooth"),
+		material = Material("vectorerror/icons/mentality.png", "smooth"),
 		thresholds = {0.8, 0.6, 0.4, 0.2, 0.1},
 		order = 5,
 		GetValue = function()

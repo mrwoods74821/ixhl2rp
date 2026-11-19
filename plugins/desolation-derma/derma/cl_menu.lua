@@ -272,7 +272,7 @@ function PANEL:BuildButtons()
 		local name, info = item.name, item.info
 		local button = self:Add("ixCWMenuButton")
 		local icon = tabIcons[name]
-		local iconPath = icon and ("desolation/menu/" .. icon .. ".png") or nil
+		local iconPath = icon and ("vectorerror/menu/" .. icon .. ".png") or nil
 
 		button:Setup(tabNames[name] or L(name), tabTips[name] or "", iconPath, function()
 			self:OpenTab(name)
@@ -313,7 +313,7 @@ function PANEL:BuildButtons()
 
 	if (scoreboardInfo) then
 		local button = self:Add("ixCWMenuButton")
-		button:Setup(tabNames["scoreboard"] or L("scoreboard"), tabTips["scoreboard"] or "", "desolation/menu/scoreboard.png", function()
+		button:Setup(tabNames["scoreboard"] or L("scoreboard"), tabTips["scoreboard"] or "", "vectorerror/menu/scoreboard.png", function()
 			self:OpenTab("scoreboard")
 		end)
 
@@ -337,7 +337,7 @@ function PANEL:BuildButtons()
 	end
 
 	self.communityButton = self:Add("ixCWMenuButton")
-	self.communityButton:Setup("COMMUNITY", "Visit our community.", "desolation/menu/community.png", function()
+	self.communityButton:Setup("COMMUNITY", "Visit our community.", "vectorerror/menu/community.png", function()
 		local url = ix.config.Get("communityURL", "")
 
 		if (url != "") then
@@ -350,7 +350,7 @@ function PANEL:BuildButtons()
 
 	if (configInfo) then
 		local button = self:Add("ixCWMenuButton")
-		button:Setup(tabNames["config"] or L("config"), tabTips["config"] or "", "desolation/menu/system.png", function()
+		button:Setup(tabNames["config"] or L("config"), tabTips["config"] or "", "vectorerror/menu/system.png", function()
 			self:OpenTab("config")
 		end)
 
@@ -443,7 +443,7 @@ function PANEL:BuildSections(entry)
 		local section = {name = sectionName, info = sectionInfo, populated = false}
 
 		local icon = sectionIcons[sectionName]
-		local iconPath = icon and ("desolation/menu/" .. icon .. ".png") or nil
+		local iconPath = icon and ("vectorerror/menu/" .. icon .. ".png") or nil
 
 		local button = self:Add("ixCWMenuButton")
 		button:Setup(L(sectionName), "", iconPath, function()

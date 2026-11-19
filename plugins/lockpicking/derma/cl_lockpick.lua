@@ -4,9 +4,9 @@
 -- server confirms canTurn; forcing it elsewhere snaps the pick. Q or
 -- moving cancels. The server owns the secret angle and all outcomes.
 
-local matLock = Material("vgui/skyrim/lock1.png")
-local matLockinside = Material("vgui/skyrim/lockinside.png")
-local matLockpick = Material("vgui/skyrim/lockpick.png")
+local matLock = Material("vectorerror/gui/lockpicking/lock1.png")
+local matLockinside = Material("vectorerror/gui/lockpicking/lockinside.png")
+local matLockpick = Material("vectorerror/gui/lockpicking/lockpick.png")
 
 local frame
 local canTurn = false
@@ -15,22 +15,22 @@ local nextTurnSound, nextPickSound, nextHintSound = 0, 0, 0
 
 local function PlayTurningSounds()
 	if (CurTime() > nextTurnSound) then
-		surface.PlaySound("lockpicking/cylinderturn_" .. math.random(3) .. ".wav")
+		surface.PlaySound("vectorerror/function/lockpicking/cylinderturn_" .. math.random(3) .. ".wav")
 		nextTurnSound = CurTime() + math.Rand(0.2, 0.5)
-		surface.PlaySound("lockpicking/cylindersqueak_" .. math.random(3) .. ".wav")
+		surface.PlaySound("vectorerror/function/lockpicking/cylindersqueak_" .. math.random(3) .. ".wav")
 	end
 end
 
 local function PlayPickSounds()
 	if (CurTime() > nextPickSound) then
-		surface.PlaySound("lockpicking/pickmovement_" .. math.random(6) .. ".wav")
+		surface.PlaySound("vectorerror/function/lockpicking/pickmovement_" .. math.random(6) .. ".wav")
 		nextPickSound = CurTime() + math.Rand(0.5, 1.5)
 	end
 end
 
 local function PlayHintSound()
 	if (CurTime() > nextHintSound) then
-		surface.PlaySound("lockpicking/lockpick_hint.wav")
+		surface.PlaySound("vectorerror/function/lockpicking/lockpick_hint.wav")
 		nextHintSound = CurTime() + math.Rand(0.5, 1.5)
 	end
 end
@@ -84,7 +84,7 @@ local function OpenPanel(door)
 	local nextCheck = 0
 	local hasJiggled = false
 
-	surface.PlaySound("lockpicking/enter.wav")
+	surface.PlaySound("vectorerror/function/lockpicking/enter.wav")
 
 	frame = vgui.Create("DFrame")
 	frame:SetSize(ScrW() / 2, ScrH())

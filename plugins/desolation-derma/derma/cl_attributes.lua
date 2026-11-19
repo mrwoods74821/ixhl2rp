@@ -38,7 +38,7 @@ local function FontHeight(font)
 end
 
 function PANEL:Init()
-	-- icon: the attribute's own image (desolation/attributes/<key>.png,
+	-- icon: the attribute's own image (vectorerror/attributes/<key>.png,
 	-- from hl2rp2/attributes). Clockwork uses a 48px spawnIcon at the left.
 	-- a LEFT-docked child stretches to the row height, which would squash
 	-- the square source art; instead the icon keeps a fixed 64x64 size and
@@ -119,8 +119,8 @@ function PANEL:SetAttribute(key, attribute)
 	local image = attribute.image
 	local iconKey = iconAliases[key] or key
 
-	if (!image and file.Exists("materials/desolation/attributes/" .. iconKey .. ".png", "GAME")) then
-		image = "desolation/attributes/" .. iconKey
+	if (!image and file.Exists("materials/vectorerror/attributes/" .. iconKey .. ".png", "GAME")) then
+		image = "vectorerror/attributes/" .. iconKey
 	end
 
 	if (image) then

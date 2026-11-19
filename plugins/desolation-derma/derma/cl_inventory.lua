@@ -132,7 +132,7 @@ end
 -- "current/max kg" centered in Times New Roman. defaults to the local
 -- character's carry weight; call SetInventory(inv, max) to show a storage's
 -- weight instead (the storage view uses this for the container side).
-local barMaterial = Material("desolation/gui/bar.png", "noclamp smooth")
+local barMaterial = Material("vectorerror/gui/bar.png", "noclamp smooth")
 
 local PANEL = {}
 

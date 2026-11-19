@@ -56,7 +56,7 @@ function PANEL:SetAttribute(key, level)
 
 	local info = ix.attrLevel.list[key]
 	local iconName = info and info.icon or key
-	local path = "desolation/attributes/" .. iconName .. ".png"
+	local path = "vectorerror/attributes/" .. iconName .. ".png"
 
 	if (file.Exists("materials/" .. path, "GAME")) then
 		self.icon:SetMaterial(ix.util.GetMaterial(path))

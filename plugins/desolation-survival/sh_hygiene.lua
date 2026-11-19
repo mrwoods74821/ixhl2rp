@@ -663,7 +663,7 @@ else
 	ix.survival.alerts = ix.survival.alerts or {}
 
 	local hygieneDef = {
-		material = Material("desolation/icons/hygiene.png", "smooth"),
+		material = Material("vectorerror/icons/hygiene.png", "smooth"),
 		thresholds = {0.7, 0.4, 0.1},
 		order = 3.7,
 		GetValue = function()

@@ -379,7 +379,7 @@ else
 	end
 
 	local coldDef = {
-		material = Material("desolation/icons/cold.png", "smooth"),
+		material = Material("vectorerror/icons/cold.png", "smooth"),
 		thresholds = {0.4, 0.25, 0.1},
 		order = 3.5,
 		-- stays up the whole time you're too cold (warmth <= 25), hides
@@ -402,7 +402,7 @@ else
 	}
 
 	local warmDef = {
-		material = Material("desolation/icons/warm.png", "smooth"),
+		material = Material("vectorerror/icons/warm.png", "smooth"),
 		thresholds = {0.4, 0.25, 0.1},
 		order = 3.6,
 		-- stays up the whole time you're too warm (warmth >= 75)

@@ -55,7 +55,7 @@ else
 	end
 
 	local burntDef = {
-		material = Material("desolation/icons/burnt.png", "smooth"),
+		material = Material("vectorerror/icons/burnt.png", "smooth"),
 		thresholds = {0.5},
 		order = 4.6,
 		persistent = true,
@@ -65,7 +65,7 @@ else
 	}
 
 	local toxicDef = {
-		material = Material("desolation/icons/toxicity.png", "smooth"),
+		material = Material("vectorerror/icons/toxicity.png", "smooth"),
 		thresholds = {0.5},
 		order = 4.7,
 		persistent = true,

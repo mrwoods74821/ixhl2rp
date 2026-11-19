@@ -16,12 +16,12 @@ util.AddNetworkString("ixLockpickEnd")
 
 -- resources for the minigame UI + sounds + item model (bundled in schema
 -- content; AddFile so dedicated-server clients download them)
-for _, v in ipairs(file.Find("materials/vgui/skyrim/*.png", "GAME")) do
-	resource.AddFile("materials/vgui/skyrim/" .. v)
+for _, v in ipairs(file.Find("materials/vectorerror/gui/lockpicking/*.png", "GAME")) do
+	resource.AddFile("materials/vectorerror/gui/lockpicking/" .. v)
 end
 
-for _, v in ipairs(file.Find("sound/lockpicking/*.wav", "GAME")) do
-	resource.AddFile("sound/lockpicking/" .. v)
+for _, v in ipairs(file.Find("sound/vectorerror/function/lockpicking/*.wav", "GAME")) do
+	resource.AddFile("sound/vectorerror/function/lockpicking/" .. v)
 end
 
 resource.AddFile("models/hello neighbor/alpha props/lockpick.mdl")
@@ -230,7 +230,7 @@ net.Receive("ixLockpickUnlock", function(length, client)
 		partner:Fire("setanimation", "open", 0.6)
 	end
 
-	door:EmitSound("lockpicking/unlock_" .. math.random(3) .. ".wav")
+	door:EmitSound("vectorerror/function/lockpicking/unlock_" .. math.random(3) .. ".wav")
 	client:Notify("The lock clicks open.")
 
 	hook.Run("LockpickEnded", client, door, true)
@@ -267,7 +267,7 @@ net.Receive("ixLockpickBreak", function(length, client)
 
 	local bHasMore = ConsumePick(client)
 
-	client:EmitSound("lockpicking/pickbreak_" .. math.random(3) .. ".wav")
+	client:EmitSound("vectorerror/function/lockpicking/pickbreak_" .. math.random(3) .. ".wav")
 
 	if (bHasMore) then
 		-- picks remain: reset the angle and let the client keep going

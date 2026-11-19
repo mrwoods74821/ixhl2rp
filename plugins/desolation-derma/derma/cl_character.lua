@@ -2,7 +2,7 @@
 local gradient = surface.GetTextureID("vgui/gradient-d")
 -- hl2rp theme gradient (black, alpha fades toward the bottom; verified identical
 -- to clockwork hl2rp's hl2rp2/gradient.png)
-local themeGradient = Material("desolation/gui/gradient.png", "smooth")
+local themeGradient = Material("vectorerror/gui/gradient.png", "smooth")
 local audioFadeInTime = 2
 local animationTime = 0.5
 local matrixZScale = Vector(1, 1, 0.0001)
@@ -243,7 +243,7 @@ function PANEL:Init()
 	-- coverart: right-anchored image that slides in from the right and fades,
 	-- drawn behind the title (added first so it paints beneath the labels)
 	self.coverArt = self:Add("DImage")
-	local coverMat = Material("desolation/gui/coverart.png", "smooth")
+	local coverMat = Material("vectorerror/gui/coverart.png", "smooth")
 	self.coverArt:SetMaterial(coverMat)
 
 	local coverW = math.floor(scrW * 0.65)

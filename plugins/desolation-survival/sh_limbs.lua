@@ -250,14 +250,14 @@ if (SERVER) then
 	end)
 else
 	ix.limb.textures = {
-		["body"] = Material("desolation/limbs/body.png", "smooth"),
-		[HITGROUP_HEAD] = Material("desolation/limbs/head.png", "smooth"),
-		[HITGROUP_CHEST] = Material("desolation/limbs/chest.png", "smooth"),
-		[HITGROUP_STOMACH] = Material("desolation/limbs/stomach.png", "smooth"),
-		[HITGROUP_LEFTARM] = Material("desolation/limbs/larm.png", "smooth"),
-		[HITGROUP_RIGHTARM] = Material("desolation/limbs/rarm.png", "smooth"),
-		[HITGROUP_LEFTLEG] = Material("desolation/limbs/lleg.png", "smooth"),
-		[HITGROUP_RIGHTLEG] = Material("desolation/limbs/rleg.png", "smooth")
+		["body"] = Material("vectorerror/limbs/body.png", "smooth"),
+		[HITGROUP_HEAD] = Material("vectorerror/limbs/head.png", "smooth"),
+		[HITGROUP_CHEST] = Material("vectorerror/limbs/chest.png", "smooth"),
+		[HITGROUP_STOMACH] = Material("vectorerror/limbs/stomach.png", "smooth"),
+		[HITGROUP_LEFTARM] = Material("vectorerror/limbs/larm.png", "smooth"),
+		[HITGROUP_RIGHTARM] = Material("vectorerror/limbs/rarm.png", "smooth"),
+		[HITGROUP_LEFTLEG] = Material("vectorerror/limbs/lleg.png", "smooth"),
+		[HITGROUP_RIGHTLEG] = Material("vectorerror/limbs/rleg.png", "smooth")
 	}
 
 	-- read straight from the replicated character data (helix's
@@ -300,7 +300,7 @@ else
 	ix.survival.alerts = ix.survival.alerts or {}
 
 	local woundedDef = {
-		material = Material("desolation/icons/wounded.png", "smooth"),
+		material = Material("vectorerror/icons/wounded.png", "smooth"),
 		thresholds = {0.5},
 		order = 4.5,
 		persistent = true,

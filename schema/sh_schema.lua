@@ -2,7 +2,7 @@
 Schema.name = "HL2 RP"
 Schema.author = "nebulous.cloud"
 Schema.description = "A schema based on Half-Life 2."
-Schema.logo = "desolation/gui/logo.png"
+Schema.logo = "vectorerror/gui/logo.png"
 
 -- Include netstream
 ix.util.Include("libs/thirdparty/sh_netstream2.lua")

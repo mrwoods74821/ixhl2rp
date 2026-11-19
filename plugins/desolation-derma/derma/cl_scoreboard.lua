@@ -7,7 +7,7 @@
 -- descriptions, ShouldShowPlayerOnScoreboard, player context menu hook.
 
 -- row background slice (hl2rp SCOREBOARD_ITEM_SLICED: grunge/fade, 8)
-local rowSlice = ix.cw.Slice("desolation/gui/fade.png", 8)
+local rowSlice = ix.cw.Slice("vectorerror/gui/fade.png", 8)
 local ROW_BG = Color(255, 255, 255, 100)
 
 -- character icon: helix's spawnicon renderer with recognition tinting.
