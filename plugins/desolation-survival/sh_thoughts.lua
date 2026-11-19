@@ -346,6 +346,16 @@ if (SERVER) then
 			"I slept like the dead. Fitting, around here.",
 			"Hours gone. I don't regret it. I needed every minute."
 		},
+		regainConsciousness = {
+			"I'm awake. My head is pounding.",
+			"Where... what happened? Everything hurts.",
+			"I come to on the ground. How long was I out?",
+			"My body feels like lead. I force myself up.",
+			"The world swims back into focus. I'm still here.",
+			"I wake up aching. That wasn't sleep. That was nothing.",
+			"Consciousness crawls back. I wish it hadn't.",
+			"I'm up. Barely. Everything spins for a moment."
+		},
 		-- a need replenished enough to feel relief. muted citizen gratitude.
 		replenishHunger = {
 			"The hunger backs off. I can think again.",
@@ -453,6 +463,7 @@ if (SERVER) then
 		wakeShort = 30,
 		wakeGood = 30,
 		wakeLong = 30,
+		regainConsciousness = 30,
 		replenishHunger = 30,
 		replenishThirst = 30,
 		replenishFatigue = 30,

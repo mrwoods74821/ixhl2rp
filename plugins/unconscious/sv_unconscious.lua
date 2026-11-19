@@ -43,6 +43,11 @@ local function WakeUp(client)
 
 	client:Notify("You stir awake, groggy and aching.")
 
+	-- inner thought on coming to, colored by current mentality
+	if (ix.thoughts and ix.thoughts.SendEvent and character and character.GetMentality) then
+		ix.thoughts.SendEvent(client, "regainConsciousness", character:GetMentality() or 50)
+	end
+
 	hook.Run("UnconsciousWoke", client, data.reason)
 end
 
