@@ -5,8 +5,8 @@
 local function CreateSleepFont()
 	surface.CreateFont("ixSleepFont", {
 		font = "Times New Roman",
-		size = ScreenScale(20),
-		weight = 500,
+		size = ScreenScale(28),
+		weight = 700,
 		antialias = true,
 		extended = true
 	})
