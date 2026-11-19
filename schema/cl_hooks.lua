@@ -369,3 +369,10 @@ function Schema:ShowEntityMenu(entity)
 		return false
 	end
 end
+
+-- the inventory is weight-based, not grid-based: never draw the item's
+-- grid-slot squares in tooltips (ix_item's OnPopulateEntityInfo checks
+-- this hook before adding the size panel).
+function Schema:ShouldDrawItemSize(item)
+	return false
+end
