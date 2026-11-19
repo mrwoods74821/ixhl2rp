@@ -115,8 +115,9 @@ hook.Add("RenderScreenspaceEffects", "ixSurvivalMotionBlur", function()
 end)
 
 -- ---------------------------------------------------------------------------
--- fatigue blinks: fade to full black and back. lower fatigue -> eyes shut
--- longer, open shorter, blink more often. at 0 the eyes barely open.
+-- fatigue blinks: fade to full black and back, occasionally. lower fatigue
+-- -> eyes shut longer and blinks come somewhat more often, but there is
+-- always a long open gap between blinks (no rapid-fire fluttering).
 -- ---------------------------------------------------------------------------
 local blinkTimer = 0      -- counts down to the next blink
 local blinkPhase = -1     -- -1 idle, 0 closing, 1 shut, 2 opening
@@ -125,10 +126,12 @@ local blinkAlpha = 0      -- 0 open .. 1 fully shut
 
 -- durations (seconds) for a blink at the current fatigue severity
 local function BlinkDurations(severity)
-	-- eyes shut longer as fatigue drops; open window shrinks toward zero
+	-- eyes shut longer as fatigue drops
 	local closed = 0.15 + 1.6 * severity
 	local transition = 0.18 + 0.5 * severity
-	local open = math.max(0.15, 4.5 - 4.3 * severity)
+	-- open gap stays long: ~12-20s when just tired, ~5-9s when exhausted,
+	-- randomized so blinks feel occasional rather than metronomic
+	local open = math.Rand(12, 20) - 7 * severity
 
 	return transition, closed, open
 end
