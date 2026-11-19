@@ -86,20 +86,20 @@ end
 -- the door's flat face: its thinnest OBB axis is the surface normal. the
 -- panel is fixed to the door (uses the door's own axes), so it swings with
 -- the door and stays parallel to the surface instead of billboarding.
--- returns center, outward unit normal, in-plane up unit vector, half-thickness.
+-- returns center, outward unit normal, in-plane up unit vector.
 local function GetDoorPlane(door)
 	local center = door:LocalToWorld(door:OBBCenter())
 	local mins, maxs = door:GetCollisionBounds()
 	local size = maxs - mins
 
 	-- thinnest local axis = the face normal
-	local axis, thickness
+	local axis
 	if (size.x <= size.y and size.x <= size.z) then
-		axis, thickness = door:GetForward(), size.x
+		axis = door:GetForward()
 	elseif (size.y <= size.x and size.y <= size.z) then
-		axis, thickness = door:GetRight(), size.y
+		axis = door:GetRight()
 	else
-		axis, thickness = door:GetUp(), size.z
+		axis = door:GetUp()
 	end
 
 	-- in-plane up: world up projected onto the face plane (keeps text upright)
@@ -113,7 +113,58 @@ local function GetDoorPlane(door)
 
 	up = up:GetNormalized()
 
-	return center, axis:GetNormalized(), up, thickness * 0.5
+	return center, axis:GetNormalized(), up
+end
+
+-- distance from the door center to its ACTUAL surface along a direction.
+-- the collision hull is often padded larger than the visible slab, so using
+-- the hull half-thickness makes the panel float on some doors. trace from
+-- outside the hull inward toward the center and stop at the door's real
+-- surface (same approach helix's door renderer uses). cached per door since
+-- the surface distance in local space is constant even as the door swings.
+local surfaceCache = {}
+
+local function MeasureSurfaceDistance(door, center, dir)
+	local mins, maxs = door:GetCollisionBounds()
+	local reach = math.max(maxs.x - mins.x, maxs.y - mins.y, maxs.z - mins.z) + 8
+
+	local tr = util.TraceLine({
+		start = center + dir * reach,
+		endpos = center,
+		filter = function(ent) return ent == door end,
+		whitelist = true
+	})
+
+	if (tr.Hit and tr.Entity == door) then
+		return center:Distance(tr.HitPos)
+	end
+
+	-- fallback: hull half-thickness along this axis
+	local localDir = door:WorldToLocal(center + dir) - door:WorldToLocal(center)
+	local ax = math.abs(localDir.x) > 0.5 and (maxs.x - mins.x)
+		or (math.abs(localDir.y) > 0.5 and (maxs.y - mins.y) or (maxs.z - mins.z))
+
+	return ax * 0.5
+end
+
+local function GetSurfaceDistance(door, center, dir)
+	local cached = surfaceCache[door]
+
+	if (!cached) then
+		-- measure both faces once; the normal only flips sign as the door
+		-- swings, so the two stored distances cover every later query.
+		local front = MeasureSurfaceDistance(door, center, dir)
+		local back = MeasureSurfaceDistance(door, center, -dir)
+		cached = {refDir = dir, front = front, back = back}
+		surfaceCache[door] = cached
+	end
+
+	-- same orientation as when measured -> front; flipped -> back
+	if (cached.refDir:Dot(dir) > 0) then
+		return cached.front
+	end
+
+	return cached.back
 end
 
 -- build a 3D2D angle whose readable face points along `normal`, upright
@@ -149,21 +200,19 @@ local function DrawPrompt(door, alpha, bOpen)
 	surface.SetFont(PROMPT_FONT)
 	local textWidth, textHeight = surface.GetTextSize(text)
 
-	local center, normal, up, halfThick = GetDoorPlane(door)
-	local offset = halfThick + 2
+	local center, normal, up = GetDoorPlane(door)
 
-	-- shift the panel up the door face a bit (toward the top, above the handle)
-	local mins, maxs = door:GetCollisionBounds()
-	local size = maxs - mins
-	local faceHeight = math.max(size.x, size.y, size.z)
-	center = center + up * (faceHeight * 0.18)
+	-- anchor each face just off the door's ACTUAL surface (measured, not the
+	-- padded collision hull), so the panel sits on the door on every door.
+	local frontDist = GetSurfaceDistance(door, center, normal)
+	local backDist = GetSurfaceDistance(door, center, -normal)
 
 	-- front face: readable from the +normal side
-	local frontAnchor = center + normal * offset
+	local frontAnchor = center + normal * (frontDist + 1)
 	DrawTextPanel(frontAnchor, FaceAngles(normal, up), text, textWidth, textHeight, alpha)
 
 	-- back face: readable from the -normal side (3D2D text is single-sided)
-	local backAnchor = center - normal * offset
+	local backAnchor = center - normal * (backDist + 1)
 	DrawTextPanel(backAnchor, FaceAngles(-normal, up), text, textWidth, textHeight, alpha)
 end
 
