@@ -2,6 +2,7 @@
 -- into damage resilience: how much punishment you can take. this file
 -- overrides the helix stamina plugin's definition (gamemode plugins load
 -- after helix plugins, and LoadFromDir reuses the existing attribute table).
+-- effect is the white tooltip line; description is the amber flavor text.
 ATTRIBUTE.name = "Endurance"
-ATTRIBUTE.description = "How much damage you can withstand. Increases your damage resistance."
-ATTRIBUTE.levelHint = "Level up by taking damage."
+ATTRIBUTE.description = "How much damage you can withstand."
+ATTRIBUTE.effect = "INCREASES DAMAGE RESISTANCE"

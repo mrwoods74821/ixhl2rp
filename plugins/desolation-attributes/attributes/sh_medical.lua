@@ -1,6 +1,6 @@
 -- Medical Knowledge description override: reflects the planned desolation
--- function (medical item potency + application speed). levelHint is separate
--- tooltip text.
+-- function (medical item potency + application speed).
+-- effect is the white tooltip line; description is the amber flavor text.
 ATTRIBUTE.name = "Medical Knowledge"
-ATTRIBUTE.description = "Your affinity for medical items. Medical items heal more and apply faster in your hands."
-ATTRIBUTE.levelHint = "Level up by using medical items, especially on others."
+ATTRIBUTE.description = "Your affinity for medical items."
+ATTRIBUTE.effect = "MEDICAL ITEMS HEAL MORE AND APPLY FASTER"
