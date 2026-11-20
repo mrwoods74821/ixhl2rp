@@ -446,12 +446,12 @@ function PANEL:Think()
 	if (IsValid(self.titleLabel)) then self.titleLabel:SetAlpha(cardAlpha) end
 
 	-- coverart slides in from the right and fades on the intro curve:
-	-- fraction 1 = resting spot (center + 3% width right), 0 = fully offscreen right
+	-- fraction 1 = resting spot (center + 4% width right), 0 = fully offscreen right
 	if (IsValid(self.coverArt)) then
 		local scrW, scrH = ScrW(), ScrH()
 		local coverW = self.coverArt.coverW or self.coverArt:GetWide()
 		local coverH = self.coverArt.coverH or self.coverArt:GetTall()
-		local restX = scrW * 0.5 - coverW * 0.5 + scrW * 0.03
+		local restX = scrW * 0.5 - coverW * 0.5 + scrW * 0.04
 		local y = scrH * 0.5 - coverH * 0.5
 
 		self.coverArt:SetPos(restX + (scrW - restX) * (1 - intro), y)
