@@ -43,7 +43,7 @@ local ambientFemale = {
 local zeroSqueal = "ambient/voices/squeal1.wav"
 
 -- psychosis music: loops for the local player at 50% volume while at zero
-local psychosisMusic = "vectorerror/effects/psychosis.mp3"
+local psychosisMusic = "vectorerror/function/mentality/psychosis.mp3"
 local psychosisDuration = SoundDuration(psychosisMusic)
 
 if (psychosisDuration <= 0) then
