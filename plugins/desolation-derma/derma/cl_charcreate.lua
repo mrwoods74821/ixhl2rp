@@ -83,28 +83,62 @@ function PANEL:Init()
 			end
 		end
 
-		-- re-apply the chosen face to the new preview entity, then rebuild
-		-- the face form (different models expose different skin counts)
+		-- re-apply the chosen skin to the new preview entity, then rebuild the
+		-- forms that depend on the faction/model
 		self:ApplyPreviewSkin()
 		self:ApplyPreviewBodygroups()
 
-		if (IsValid(self.faceForm)) then
-			self.faceForm:Remove()
-			self.faceForm = nil
-		end
-
-		if (IsValid(self.glassesForm)) then
-			self.glassesForm:Remove()
-			self.glassesForm = nil
-		end
-
 		local stage = self.stages and self.stages[2]
 
-		if (stage and stage.categoryList) then
+		if (!stage or !stage.categoryList) then
+			return
+		end
+
+		if (self.appearanceFaction != self.payload.faction) then
+			-- faction changed: tear down the whole appearance block (model grid
+			-- + face/glasses for multi-model factions, skin picker for the
+			-- Vortigaunt) and rebuild it for the new faction
+			for _, key in ipairs({"appearanceForm", "faceForm", "glassesForm", "skinForm", "storyForm"}) do
+				if (IsValid(self[key])) then
+					self[key]:Remove()
+					self[key] = nil
+				end
+			end
+
+			self.genderButtons = nil
+
+			-- skin/face indices, story ids and glasses bodygroups are
+			-- per-faction: a value carried over from another faction is
+			-- meaningless (or invalid) here, so drop them all and let the
+			-- new faction's forms fall back to their own defaults (citizen
+			-- face 1, Vortigaunt skin 0)
+			self.payload.skin = nil
+			self.payload.story = nil
+			self.payload.bodygroups = nil
+
+			self:BuildAppearanceForm(stage)
+			self:BuildStoryForm(stage)
+		else
+			-- same faction, different model: only the face/glasses forms depend
+			-- on the chosen model (models expose different skin counts)
+			if (IsValid(self.faceForm)) then
+				self.faceForm:Remove()
+				self.faceForm = nil
+			end
+
+			if (IsValid(self.glassesForm)) then
+				self.glassesForm:Remove()
+				self.glassesForm = nil
+			end
+
 			self:BuildFaceForm(stage)
 			self:BuildGlassesForm(stage)
-			stage.categoryList:InvalidateLayout(true)
+
+			-- re-add the story form so it stays at the bottom of the stage
+			self:BuildStoryForm(stage)
 		end
+
+		stage.categoryList:InvalidateLayout(true)
 	end)
 
 	-- creation response handlers (helix protocol, unchanged)
@@ -533,6 +567,11 @@ function PANEL:GoToStage(index)
 	-- hide previous when there is no earlier stage; next stays visible on
 	-- the last stage because it submits the character
 	self.previousButton:SetVisible(available[1] != index)
+
+	-- the faction stage is only left by clicking a faction art: NEXT must
+	-- not skip the selection. it returns on every other stage (and submits
+	-- on the confirmation stage).
+	self.nextButton:SetVisible(index != 1)
 	self.nextButton:SetDisabled(false)
 
 	self:UpdateModelPreview()
@@ -687,11 +726,39 @@ function PANEL:BuildDescriptionStage()
 
 	stage.categoryList:AddItem(relocationForm)
 
-	-- appearance form: spawn icon grid (cwSpawnIcon list)
+	-- appearance block: model grid + gender toggle + face/glasses for
+	-- multi-model factions; the skin picker for the Vortigaunt
+	self:BuildAppearanceForm(stage)
+
+	-- story path last, at the bottom of the stage; only factions with
+	-- registered story options build anything
+	self:BuildStoryForm(stage)
+end
+
+-- the appearance block of stage two. Built with the rest of the stage on
+-- slide-up, and rebuilt on its own whenever the faction changes (model
+-- payload hook).
+function PANEL:BuildAppearanceForm(stage)
+	local faction = ix.faction.indices[self.payload.faction]
+
+	if (!faction) then
+		return
+	end
+
+	self.appearanceFaction = self.payload.faction
+
 	local models = faction:GetModels(LocalPlayer())
+
+	-- Vortigaunt: one model, no gender, and the appearance choice is the
+	-- model's skin itself
+	if (self:IsVortigauntCreation()) then
+		self:BuildSkinForm(stage)
+		return
+	end
 
 	if (#models > 1) then
 		local appearanceForm = vgui.Create("ixCWBasicForm")
+		self.appearanceForm = appearanceForm
 		appearanceForm:SetAutoSize(true)
 		appearanceForm:SetPadding(ix.cw.S(8))
 		appearanceForm:SetSpacing(ix.cw.S(8))
@@ -876,6 +943,257 @@ function PANEL:BuildDescriptionStage()
 	end
 end
 
+-- story form: the narrative path recorded at creation. only factions with
+-- entries in ix.cw.storyOptions (Citizen, Vortigaunt) build anything. each
+-- option is a clickable row: amber boxed title when selected, wrapped
+-- description below. the chosen id goes out as the "story" payload key and
+-- persists to the data column (see the story char var in sh_plugin.lua).
+function PANEL:BuildStoryForm(stage)
+	if (IsValid(self.storyForm)) then
+		self.storyForm:Remove()
+		self.storyForm = nil
+		self.storyRows = nil
+	end
+
+	local options = ix.cw.GetStoryOptions(self.payload.faction)
+
+	if (!options) then
+		return
+	end
+
+	-- keep the selection valid for this faction; a story id carried over
+	-- from another faction is dropped in favor of the first option
+	local selected
+
+	for _, option in ipairs(options) do
+		if (option.id == self.payload.story) then
+			selected = option.id
+			break
+		end
+	end
+
+	if (!selected) then
+		selected = options[1].id
+		self.payload:Set("story", selected)
+	end
+
+	local form = vgui.Create("ixCWBasicForm")
+	form:SetAutoSize(true)
+	form:SetPadding(ix.cw.S(8))
+	form:SetSpacing(ix.cw.S(6))
+	form:SetText("STORY")
+	form:Help("Decide the path your character starts on.")
+
+	self.storyForm = form
+	self.storyRows = {}
+
+	local titleFont = "ixCWFormLabel"
+	local descFont = "ixCWStoryDesc"
+	local titleH = draw.GetFontHeight(titleFont)
+	local descH = draw.GetFontHeight(descFont)
+
+	for _, option in ipairs(options) do
+		local row = vgui.Create("DButton")
+		row:SetText("")
+		row.option = option
+		row.selected = option.id == selected
+		row.lines = nil
+
+		local function wrap(width)
+			local lines = {}
+			local current = ""
+
+			surface.SetFont(descFont)
+
+			for word in option.description:gmatch("%S+") do
+				local test = (current == "" and word) or (current .. " " .. word)
+
+				if (surface.GetTextSize(test) > width and current != "") then
+					lines[#lines + 1] = current
+					current = word
+				else
+					current = test
+				end
+			end
+
+			if (current != "") then
+				lines[#lines + 1] = current
+			end
+
+			return lines
+		end
+
+		function row:PerformLayout()
+			local lines = wrap(math.max(self:GetWide(), 100) - ix.cw.S(24))
+			local tall = ix.cw.S(8) + titleH + ix.cw.S(5) + #lines * descH + ix.cw.S(8)
+
+			self.lines = lines
+
+			if (self:GetTall() != tall) then
+				self:SetTall(tall)
+
+				local parent = self:GetParent()
+
+				while (IsValid(parent)) do
+					parent:InvalidateParent(true)
+					parent = parent:GetParent()
+				end
+			end
+		end
+
+		function row:Paint(width, height)
+			local accent = ix.cw.information
+
+			if (self.selected) then
+				surface.SetDrawColor(accent.r, accent.g, accent.b, 26)
+				surface.DrawRect(0, 0, width, height)
+
+				surface.SetDrawColor(accent.r, accent.g, accent.b, 160)
+				surface.DrawRect(0, 0, width, 1)
+				surface.DrawRect(0, height - 1, width, 1)
+				surface.DrawRect(0, 0, 1, height)
+				surface.DrawRect(width - 1, 0, 1, height)
+			end
+
+			local x = ix.cw.S(10)
+			local y = ix.cw.S(8)
+
+			draw.SimpleText(self.option.name, titleFont, x, y, self.selected and accent or color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+
+			y = y + titleH + ix.cw.S(5)
+
+			surface.SetFont(descFont)
+
+			local alpha = (self.selected or self:IsHovered()) and 215 or 165
+
+			for _, line in ipairs(self.lines or {}) do
+				surface.SetTextColor(255, 255, 255, alpha)
+				surface.SetTextPos(x, y)
+				surface.DrawText(line)
+
+				y = y + descH
+			end
+
+			return true
+		end
+
+		function row:Think()
+			self:SetCursor(self:IsHovered() and "hand" or "arrow")
+		end
+
+		-- closure form: self stays the creation panel, row/option captured
+		row.DoClick = function()
+			for _, other in ipairs(self.storyRows) do
+				other.selected = false
+			end
+
+			row.selected = true
+			self.payload:Set("story", option.id)
+			self:RefreshStoryPreviews()
+		end
+
+		self.storyRows[#self.storyRows + 1] = row
+		form:AddItem(row)
+	end
+
+	stage.categoryList:AddItem(form)
+
+	-- the story default may have just been set; sync the previews
+	self:RefreshStoryPreviews()
+end
+
+-- the Vortigaunt faction creates with a single model: no gender selection,
+-- no model grid; the appearance choice is the model's skin (skin 0 and
+-- skin 1 on models/vectorerror/vortigaunt/vortigaunt.mdl). Detected by
+-- faction index so every other faction keeps its existing appearance UI.
+function PANEL:IsVortigauntCreation()
+	local faction = ix.faction.indices[self.payload.faction]
+
+	return faction != nil and FACTION_VORTIGAUNT != nil and faction.index == FACTION_VORTIGAUNT
+end
+
+-- Vortigaunt appearance form: one live preview per skin the model exposes
+-- (0 through SkinCount-1), full-body framing since the skins recolor the
+-- whole model. The chosen index goes out as the "skin" payload key, which
+-- desolation-derma's skin char var persists to the data column; sv_hooks
+-- and the clothing plugin re-apply it on spawn.
+function PANEL:BuildSkinForm(stage)
+	if (IsValid(self.skinForm)) then
+		self.skinForm:Remove()
+		self.skinForm = nil
+	end
+
+	local entity = IsValid(self.modelPreview) and self.modelPreview.Entity
+
+	if (!IsValid(entity)) then
+		return
+	end
+
+	local modelPath = self:GetSelectedModelPath()
+
+	if (!modelPath) then
+		return
+	end
+
+	local skinCount = entity:SkinCount()
+
+	if (skinCount < 2) then
+		return
+	end
+
+	local form = vgui.Create("ixCWBasicForm")
+	form:SetAutoSize(true)
+	form:SetPadding(ix.cw.S(8))
+	form:SetSpacing(ix.cw.S(8))
+	form:SetText("APPEARANCE")
+	form:Help("Select your character's skin.")
+
+	local list = vgui.Create("DPanelList")
+	list:SetPadding(ix.cw.S(4))
+	list:SetSpacing(ix.cw.S(8))
+	list:SetAutoSize(true)
+	list:EnableHorizontal(true)
+	list:EnableVerticalScrollbar(false)
+	form:AddItem(list)
+
+	self.skinPreviews = {}
+
+	for skin = 0, skinCount - 1 do
+		local preview = vgui.Create("ixCWOptionPreview")
+		list:AddItem(preview)
+		preview.skinIndex = skin
+		preview:SetupOption(modelPath, skin, self:GetStoryBodygroups())
+
+		preview.DoClick = function()
+			for _, other in pairs(self.skinPreviews) do
+				other:SetSelectedColor(nil)
+			end
+
+			preview:SetSelectedColor(ix.cw.information)
+			self.payload:Set("skin", skin)
+			self:ApplyPreviewSkin()
+		end
+
+		self.skinPreviews[skin + 1] = preview
+	end
+
+	-- skin 0 is the default; keep the stored choice inside this model's
+	-- skins (a face skin picked on another faction may not exist here)
+	local current = math.Clamp(self.payload.skin or 0, 0, skinCount - 1)
+
+	if (self.payload.skin != current) then
+		self.payload:Set("skin", current)
+		self:ApplyPreviewSkin()
+	end
+
+	if (self.skinPreviews[current + 1]) then
+		self.skinPreviews[current + 1]:SetSelectedColor(ix.cw.information)
+	end
+
+	self.skinForm = form
+	stage.categoryList:AddItem(form)
+end
+
 -- apply the chosen skin (face) to the live model preview entity
 function PANEL:ApplyPreviewSkin()
 	local entity = IsValid(self.modelPreview) and self.modelPreview.Entity
@@ -997,6 +1315,38 @@ function PANEL:BuildFaceForm(stage)
 end
 
 -- apply the chosen creation bodygroups (glasses) to the live preview entity
+-- bodygroups prescribed by the currently selected story option (collar and
+-- shackles for an enslaved Vortigaunt), or nil when no story prescribes a
+-- look
+function PANEL:GetStoryBodygroups()
+	local options = ix.cw.GetStoryOptions(self.payload.faction)
+
+	if (options) then
+		for _, option in ipairs(options) do
+			if (option.id == self.payload.story and istable(option.bodygroups)) then
+				return option.bodygroups
+			end
+		end
+	end
+end
+
+-- push the story's bodygroups through to every live preview: the big model
+-- panel and the per-skin thumbnails
+function PANEL:RefreshStoryPreviews()
+	self:ApplyPreviewBodygroups()
+
+	local groups = self:GetStoryBodygroups()
+	local modelPath = self:GetSelectedModelPath()
+
+	if (modelPath and self.skinPreviews) then
+		for _, preview in pairs(self.skinPreviews) do
+			if (IsValid(preview) and preview.skinIndex) then
+				preview:SetupOption(modelPath, preview.skinIndex, groups)
+			end
+		end
+	end
+end
+
 function PANEL:ApplyPreviewBodygroups()
 	local entity = IsValid(self.modelPreview) and self.modelPreview.Entity
 
@@ -1004,7 +1354,10 @@ function PANEL:ApplyPreviewBodygroups()
 		return
 	end
 
-	local groups = self.payload.bodygroups or {}
+	-- a story's prescribed bodygroups win over the payload's (the glasses
+	-- checkbox never shows for story-restraint factions, and a carried-over
+	-- value is cleared on faction change)
+	local groups = self:GetStoryBodygroups() or self.payload.bodygroups or {}
 
 	for i = 0, entity:GetNumBodyGroups() - 1 do
 		entity:SetBodygroup(i, groups[i] or 0)
@@ -1157,13 +1510,35 @@ function PANEL:BuildClassStage()
 
 	addField("Relocation", cityText)
 
-	-- gender + model
+	-- appearance: gender + face for multi-model factions; the chosen skin
+	-- index (0 or 1) for the Vortigaunt
 	local modelPath = self:GetSelectedModelPath() or ""
-	local gender = modelPath:find("/female_", 1, true) and "Female" or "Male"
-	addField("Appearance", gender)
 
-	-- complexion (skin index, 1-based for display)
-	addField("Complexion", "Face " .. ((self.payload.skin or 1)))
+	if (self:IsVortigauntCreation()) then
+		addField("Appearance", "Skin " .. (self.payload.skin or 0))
+	else
+		local gender = modelPath:find("/female_", 1, true) and "Female" or "Male"
+		addField("Appearance", gender)
+
+		-- complexion (skin index, 1-based for display)
+		addField("Complexion", "Face " .. ((self.payload.skin or 1)))
+	end
+
+	-- story path: only factions with story options show this row
+	local storyOptions = ix.cw.GetStoryOptions(self.payload.faction)
+
+	if (storyOptions) then
+		local storyName = "None"
+
+		for _, option in ipairs(storyOptions) do
+			if (option.id == self.payload.story) then
+				storyName = option.name
+				break
+			end
+		end
+
+		addField("Story", storyName)
+	end
 
 	-- attributes (only those with points spent)
 	local attrLines = {}

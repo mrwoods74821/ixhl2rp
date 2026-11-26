@@ -53,6 +53,12 @@ surface.CreateFont("ixCWInputSmall", {
 	font = "Roboto", size = ix.cw.S(16), weight = 500, antialias = true, extended = true
 })
 
+-- story option descriptions: Times New Roman, the size the option rows
+-- measure their wrapped height with
+surface.CreateFont("ixCWStoryDesc", {
+	font = "Times New Roman", size = ix.cw.S(16), weight = 500, antialias = true, extended = true
+})
+
 -- button font for the settings/config/directory panels: plain Times New
 -- Roman so the interactive controls read clearly (titles stay Mailart).
 surface.CreateFont("ixCWButton", {
@@ -92,6 +98,9 @@ hook.Add("ScreenResolutionChanged", "ixCWFonts", function()
 	})
 	surface.CreateFont("ixCWInputSmall", {
 		font = "Roboto", size = ix.cw.S(16), weight = 500, antialias = true, extended = true
+	})
+	surface.CreateFont("ixCWStoryDesc", {
+		font = "Times New Roman", size = ix.cw.S(16), weight = 500, antialias = true, extended = true
 	})
 	surface.CreateFont("ixCWButton", {
 		font = "Times New Roman", size = ScreenScale(14), weight = 600, antialias = true, extended = true

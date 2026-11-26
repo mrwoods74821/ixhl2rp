@@ -297,3 +297,92 @@ ix.char.RegisterVar("bodygroups", {
 		return true
 	end
 })
+
+
+-- ---------------------------------------------------------------------------
+-- Story paths at character creation. A short narrative choice recorded on
+-- the character: the id is the durable value (kept in the data column for
+-- other systems to read), the name/description are what the creation UI
+-- shows. Only factions listed here get the STORY form; the ids are written
+-- so saved characters stay valid if the option text is ever revised.
+-- ---------------------------------------------------------------------------
+ix.cw.storyOptions = {
+	[FACTION_CITIZEN] = {
+		{
+			id = "relocated",
+			name = "Relocated Citizen",
+			description = "Newly transferred into City 17 by the Combine relocation program. Your identification is valid, your papers are on file, and you answer to the city's routines like everyone else."
+		},
+		{
+			id = "noncitizen",
+			name = "Non-Citizen",
+			description = "You hold no citizen ID and no sanctioned place in the city. You slipped past the cordon and scratch out a living in the outskirts and wasteland, far from the reach of Civil Protection."
+		}
+	},
+	[FACTION_VORTIGAUNT] = {
+		{
+			id = "enslaved",
+			name = "Enslaved Vortigaunt",
+			description = "Broken and leashed to the Combine, you work the city at your handlers' command. To them your kind is equipment, and you are treated as such.",
+
+			-- the restraints are part of the story: bodygroup indices on the
+			-- vortigaunt model are 0 = vortigaunt (single option), 1 = Collar,
+			-- 2 = Shackles, 3 = Coat
+			bodygroups = {[0] = 0, [1] = 1, [2] = 1, [3] = 0}
+		},
+		{
+			id = "freed",
+			name = "Freed Vortigaunt",
+			description = "Out where the Combine cannot reach, you live free among the outskirts and the wasteland. Nothing leashes you, and the Vortessence flows through you openly.",
+
+			-- free: nothing strapped on, every group off
+			bodygroups = {[0] = 0, [1] = 0, [2] = 0, [3] = 0}
+		}
+	}
+}
+
+-- story options for a faction index, or nil when the faction has no story choice
+function ix.cw.GetStoryOptions(factionIndex)
+	local options = istable(ix.cw.storyOptions) and ix.cw.storyOptions[factionIndex]
+
+	return istable(options) and options or nil
+end
+
+-- the creation form sends a "story" payload key (an option id). it must be
+-- one of the chosen faction's options; stored in the data column like the
+-- relocation/skin/bodygroup keys above.
+ix.char.RegisterVar("story", {
+	bNoDisplay = true,
+	index = 3,
+	OnValidate = function(_, value, payload)
+		if (value == nil) then
+			return true
+		end
+
+		local faction = payload and ix.faction.indices[payload.faction]
+		local options = ix.cw.GetStoryOptions(faction and faction.index or nil)
+
+		if (options) then
+			for _, option in ipairs(options) do
+				if (option.id == value) then
+					if (SERVER and payload) then
+						payload.data = payload.data or {}
+						payload.data.story = value
+
+						-- an option may prescribe the character's bodygroups
+						-- (enslaved vortigaunts get collar + shackles); stored
+						-- as data.groups, the same key the glasses checkbox and
+						-- the clothing reapply use
+						if (istable(option.bodygroups)) then
+							payload.data.groups = table.Copy(option.bodygroups)
+						end
+					end
+
+					return true
+				end
+			end
+		end
+
+		return false, "unknownError"
+	end
+})
