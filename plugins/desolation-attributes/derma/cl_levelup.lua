@@ -14,8 +14,11 @@ local SLIDE_TIME = 0.35
 
 -- LEVEL UP uses the desolation Mailart Rubberstamp face, same size as the
 -- white attribute name (ixCWMenuSmall is ScreenScale(14))
+-- desolation-attributes loads alphabetically BEFORE desolation-derma (which
+-- defines ix.cw), so ix.cw may not exist yet at file scope. guard the lookup;
+-- the runtime theme fields below are read after all plugins have loaded.
 surface.CreateFont("ixAttrLevelUpText", {
-	font = ix.cw.font or "Mailart Rubberstamp",
+	font = (ix.cw and ix.cw.font) or "Mailart Rubberstamp",
 	size = ScreenScale(14),
 	weight = 600,
 	antialias = true,
@@ -215,4 +218,6 @@ net.Receive("ixAttrLevelUp", function()
 end)
 
 -- exposed for debugging/testing the notification stack
+-- (sh_leveling.lua loads after derma/, so ensure the table exists here)
+ix.attrLevel = ix.attrLevel or {}
 ix.attrLevel.notifications = manager

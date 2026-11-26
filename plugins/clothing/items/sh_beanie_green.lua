@@ -9,9 +9,9 @@ ITEM.base = "base_clothing"
 
 ITEM.slot = "head"
 
--- head bodygroup value 2
+-- headstrap bodygroup value 8 (merged beanie)
 ITEM.bodyGroups = {
-	["head"] = 2
+	["headstrap"] = 8
 }
 
 -- insulation: warmth points toward the temperature equilibrium

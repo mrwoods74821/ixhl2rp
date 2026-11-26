@@ -1,9 +1,10 @@
 -- ---------------------------------------------------------------------------
--- poor eyesight (client): characters created with the EYESIGHT checkbox
--- (glasses bodygroup > 0 in the stored creation groups) need their glasses.
--- while no eyes-slot item is equipped, the screen is genuinely out of focus
--- (pp/blurscreen defocus passes, works even standing still). putting glasses
--- (or goggles/sunglasses) back on clears it.
+-- poor eyesight (client): characters created with the "requires glasses"
+-- tick box (glasses bodygroup > 0 in the stored creation groups) need their
+-- glasses. while no eyes-slot item is equipped, the screen is genuinely out
+-- of focus (pp/blurscreen defocus passes, works even standing still). putting
+-- glasses (or goggles/sunglasses) back on clears it. characters who do NOT
+-- require glasses get the same blur while wearing eyewear instead.
 -- ---------------------------------------------------------------------------
 ix.config.Add("clothingEyesightBlur", true, "Whether characters who need glasses get a blurry screen without eyewear.", nil, {
 	category = "clothing"
@@ -76,8 +77,14 @@ hook.Add("RenderScreenspaceEffects", "ixClothingEyesightBlur", function()
 	local character = IsValid(client) and client:GetCharacter()
 	local target = 0
 
-	if (character and client:Alive() and RequiresGlasses(character) and !HasEyewear(character)) then
-		target = ix.config.Get("clothingEyesightBlurStrength", 6)
+	if (character and client:Alive()) then
+		local needs = RequiresGlasses(character)
+		local wearing = HasEyewear(character)
+
+		-- glasses-wearers blur WITHOUT eyewear; everyone else blurs WITH it
+		if (needs != wearing) then
+			target = ix.config.Get("clothingEyesightBlurStrength", 6)
+		end
 	end
 
 	eyesightBlur = math.Approach(eyesightBlur, target, FrameTime() * 8)
