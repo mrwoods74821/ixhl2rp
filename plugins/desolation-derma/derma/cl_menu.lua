@@ -35,7 +35,7 @@ local tabNames = {
 
 -- fixed middle-group order; unlisted tabs follow alphabetically.
 -- scoreboard/config are pinned to the bottom group instead (pinnedTabs).
-local tabListOrder = {"attributes", "business", "crafting", "inv", "help", "settings"}
+local tabListOrder = {"business", "crafting", "attributes", "inv", "help", "settings"}
 
 -- bottom-left pinned group, in order: Scoreboard, Community, System.
 -- community is a URL button, the others are real tabs pulled out of the
@@ -473,10 +473,26 @@ function PANEL:RestackButtons()
 	self.characterButton:SetPos(colX, y)
 	y = y + self.characterButton:GetTall() * 3
 
+	-- bottom-left pinned group stacked upward from the screen bottom:
+	-- SCOREBOARD, COMMUNITY, SYSTEM top-to-bottom. positioned before the
+	-- section buttons so a pinned overlay can read the parent's final spot
+	if (self.pinnedOrder) then
+		local bottomY = ScrH() - ix.cw.S(16)
+
+		for i = #self.pinnedOrder, 1, -1 do
+			local button = self.pinnedOrder[i]
+
+			if (IsValid(button)) then
+				bottomY = bottomY - button:GetTall()
+				button:SetPos(colX, bottomY)
+			end
+		end
+	end
+
 	for _, entry in ipairs(self.tabOrder) do
 		local bPinned = (entry.name == "scoreboard" or entry.name == "config")
 
-		-- pinned tab buttons are positioned by the pinnedOrder block below
+		-- pinned tab buttons were placed by the pinnedOrder block above
 		if (!bPinned) then
 			entry.button:SetPos(colX, y)
 			y = y + entry.button:GetTall()
@@ -488,8 +504,12 @@ function PANEL:RestackButtons()
 					section.button:SetVisible(true)
 
 					if (bPinned) then
-						-- config's PLUGINS sub-button grows up above SYSTEM
-						section.button:SetPos(sectionX, ScrH() - ix.cw.S(16) - entry.button:GetTall() - section.button:GetTall())
+						-- config's PLUGINS sub-button sits beside SYSTEM on the
+						-- right, same row: parent's right edge plus a gap;
+						-- MoveToFront keeps draw order stable while hovered
+						local parentX, parentY = entry.button:GetPos()
+						section.button:SetPos(parentX + entry.button:GetWide() + ix.cw.S(8), parentY)
+						section.button:MoveToFront()
 					else
 						section.button:SetPos(sectionX, y)
 						y = y + section.button:GetTall()
@@ -507,21 +527,6 @@ function PANEL:RestackButtons()
 
 	-- keep the slide-animation baseline in sync with the rebuilt layout
 	self.lastColumnX = colX
-
-	-- bottom-left pinned group stacked upward from the screen bottom:
-	-- SCOREBOARD, COMMUNITY, SYSTEM top-to-bottom
-	if (self.pinnedOrder) then
-		local bottomY = ScrH() - ix.cw.S(16)
-
-		for i = #self.pinnedOrder, 1, -1 do
-			local button = self.pinnedOrder[i]
-
-			if (IsValid(button)) then
-				bottomY = bottomY - button:GetTall()
-				button:SetPos(colX, bottomY)
-			end
-		end
-	end
 end
 
 function PANEL:OpenSection(entry, section, qualifiedName)
@@ -858,7 +863,13 @@ function PANEL:Think()
 
 		for _, section in pairs(entry.sections) do
 			if (IsValid(section.button)) then
-				section.button:SetPos(sectionX, section.button.y)
+				if (bPinned && entry == self.activeEntry) then
+					-- the pinned side-button rides on the parent's right edge
+					-- through the slide tween: parent x + width + gap
+					section.button:SetPos(colX + entry.button:GetWide() + ix.cw.S(8), section.button.y)
+				else
+					section.button:SetPos(sectionX, section.button.y)
+				end
 			end
 		end
 	end

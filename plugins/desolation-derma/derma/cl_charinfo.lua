@@ -486,27 +486,25 @@ function PANEL:BuildActs()
 		surface.PlaySound("buttons/button14.wav")
 	end
 
-	-- variant dropdown: created lazily, only when a multi-variant act is
-	-- selected, so it never occupies space for single-variant acts
-	local variantCombo
+	-- variant dropdown: created up front and kept hidden until a
+	-- multi-variant act is picked. it is added to the form between the act
+	-- dropdown and the sleep button so it always appears directly below the
+	-- animation selection; DPanelList skips invisible items, so a hidden
+	-- combo takes no space for single-variant acts
+	local variantCombo = vgui.Create("DComboBox", self.actForm)
+	StyleCombo(variantCombo, "Select a variant...")
+	variantCombo:SetTooltip("Choose a variant to perform.")
+	variantCombo.OnSelect = function(_, index, label, variant)
+		local choiceID = self.actCombo:GetSelectedID()
+		local current = choiceID and self.actCombo:GetOptionData(choiceID)
+
+		if (current) then
+			Perform(current, variant)
+		end
+	end
+	variantCombo:SetVisible(false)
 
 	local function ShowVariants(act)
-		if (!IsValid(variantCombo)) then
-			variantCombo = vgui.Create("DComboBox", self.actForm)
-			StyleCombo(variantCombo, "Select a variant...")
-			variantCombo:SetTooltip("Choose a variant to perform.")
-			variantCombo.OnSelect = function(_, index, label, variant)
-				local choiceID = self.actCombo:GetSelectedID()
-				local current = choiceID and self.actCombo:GetOptionData(choiceID)
-
-				if (current) then
-					Perform(current, variant)
-				end
-			end
-
-			self.actForm:AddItem(variantCombo)
-		end
-
 		variantCombo:Clear()
 
 		for variant = 1, act.variants do
@@ -518,9 +516,7 @@ function PANEL:BuildActs()
 	end
 
 	local function HideVariants()
-		if (IsValid(variantCombo)) then
-			variantCombo:SetVisible(false)
-		end
+		variantCombo:SetVisible(false)
 	end
 
 	-- act dropdown: single-variant acts play immediately on selection;
@@ -553,6 +549,10 @@ function PANEL:BuildActs()
 	end
 
 	self.actForm:AddItem(actCombo)
+
+	-- inserted directly after the act dropdown and before the sleep button,
+	-- so a revealed variant dropdown always sits below the act selection
+	self.actForm:AddItem(variantCombo)
 
 	-- sleep anywhere: lie down on flat ground using the bed animations.
 	-- emergency rest -- restores less fatigue than a sofa or bed.
