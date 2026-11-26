@@ -1054,12 +1054,12 @@ function PANEL:BuildGlassesForm(stage)
 	form:SetPadding(ix.cw.S(8))
 	form:SetSpacing(ix.cw.S(8))
 	form:SetText("EYESIGHT")
-	form:Help("Tick the box if your character requires glasses. They will start with a pair; taking them off blurs your vision. Wearing glasses when you don't need them blurs your vision instead.")
+	form:Help("Your character starts with glasses. Vision blurs without them.")
 
 	self.payload.bodygroups = self.payload.bodygroups or {}
 
 	local checkbox = vgui.Create("DCheckBoxLabel")
-	checkbox:SetText("Does your character require glasses?")
+	checkbox:SetText("Requires glasses")
 	checkbox:SetFont("ixCWFormLabel")
 	checkbox:SetTextColor(ix.cw.formHelp)
 	checkbox:SetValue((self.payload.bodygroups[groupId] or 0) > 0)
