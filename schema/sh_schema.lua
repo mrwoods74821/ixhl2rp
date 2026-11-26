@@ -1,25 +1,57 @@
 
 Schema.name = "HL2 RP"
-Schema.author = "nebulous.cloud"
+Schema.author = "Mr. Woods"
 Schema.description = "A schema based on Half-Life 2."
 Schema.logo = "vectorerror/gui/logo.png"
 
--- Include netstream
+-- the bundled netstream must load before the hooks: cl_hooks.lua registers
+-- netstream.Hook receivers at file scope, and current helix no longer ships
+-- a framework netstream (it uses ix.net), so the hooks used to index a nil
+-- global here during schema load
 ix.util.Include("libs/thirdparty/sh_netstream2.lua")
-ix.util.Include("sh_configs.lua")
+ix.util.IncludeDir("hooks")
 ix.util.Include("sh_commands.lua")
 ix.util.Include("cl_schema.lua")
-ix.util.Include("cl_hooks.lua")
-ix.util.Include("sh_hooks.lua")
 ix.util.Include("sh_voices.lua")
 ix.util.Include("sv_schema.lua")
-ix.util.Include("sv_hooks.lua")
 ix.util.Include("meta/sh_player.lua")
 ix.util.Include("meta/sv_player.lua")
 ix.util.Include("meta/sh_character.lua")
 
-ix.flag.Add("v", "Access to light blackmarket goods.")
-ix.flag.Add("V", "Access to heavy blackmarket goods.")
+ix.currency.symbol = ""
+ix.currency.singular = "token"
+ix.currency.plural = "tokens"
+
+local config = {
+	scoreboardRecognition = true,
+	communityURL = "https://discord.gg/WnjnvJXe3x",
+	font = "Mailart Rubberstamp",
+	genericFont = "Times New Roman",
+	color = Color(255, 235, 105, 255),
+	intro = false,
+	allowGlobalOOC = false,
+	permakill = true,
+	thirdperson = true,
+	music = "vectorerror/gui/rtbr_intro_sounds.wav",
+	maxAttributes = 60,
+	walkSpeed = 80,
+	runSpeed = 200,
+}
+
+for k, v in pairs(config) do
+	ix.config.SetDefault(k, v)
+	ix.config.ForceSet(k, v)
+end
+
+ix.config.Add("rationTokens", 20, "The amount of tokens that a person will get from a ration", nil, {
+	data = {min = 0, max = 1000},
+	category = "economy"
+})
+ix.config.Add("rationInterval", 300, "How long a person needs to wait in seconds to get their next ration", nil, {
+	data = {min = 0, max = 86400},
+	category = "economy"
+})
+
 ix.flag.Add("s", "Access to the spawnmenu.")
 ix.flag.Add("c", "Access to the context menu.")
 
