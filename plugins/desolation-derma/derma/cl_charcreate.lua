@@ -31,7 +31,6 @@ function PANEL:Init()
 
 	self.stages = {}
 	self.stageIndex = 0
-	self.factionButtons = {}
 
 	-- segmented progress tabs, drawn in Paint flush at the top of the screen
 	self.progressSegments = {}
@@ -61,6 +60,7 @@ function PANEL:Init()
 	self.modelPreview:SetSize(modelSize, modelSize)
 	self.modelPreview:SetFOV(70)
 	self.modelPreview:SetAlpha(0)
+	self.modelPreview:SetVisible(false)
 	self.modelPreview.PaintModel = self.modelPreview.Paint
 
 	-- navigation buttons as DIRECT children of this panel (never disabled,
@@ -83,8 +83,8 @@ function PANEL:Init()
 			end
 		end
 
-		-- re-apply the chosen face/clothing to the new preview entity, then
-		-- rebuild both forms (different models expose different skins/groups)
+		-- re-apply the chosen face to the new preview entity, then rebuild
+		-- the face form (different models expose different skin counts)
 		self:ApplyPreviewSkin()
 		self:ApplyPreviewBodygroups()
 
@@ -93,22 +93,16 @@ function PANEL:Init()
 			self.faceForm = nil
 		end
 
-		if (IsValid(self.facialHairForm)) then
-			self.facialHairForm:Remove()
-			self.facialHairForm = nil
-		end
-
-		if (IsValid(self.clothingForm)) then
-			self.clothingForm:Remove()
-			self.clothingForm = nil
+		if (IsValid(self.glassesForm)) then
+			self.glassesForm:Remove()
+			self.glassesForm = nil
 		end
 
 		local stage = self.stages and self.stages[2]
 
 		if (stage and stage.categoryList) then
 			self:BuildFaceForm(stage)
-			self:BuildFacialHairForm(stage)
-			self:BuildClothingForm(stage)
+			self:BuildGlassesForm(stage)
 			stage.categoryList:InvalidateLayout(true)
 		end
 	end)
@@ -200,12 +194,15 @@ end
 
 function PANEL:OnSlideUp()
 	self:ResetPayload()
-	self:SelectDefaultFaction()
+	self:PrepareFactionDefault()
+
+	-- faction is now the first stage of the flow: same panel style, same nav
+	-- buttons, same progress tabs as every other stage
+	self:BuildFactionStage()
 	self:BuildDescriptionStage()
 	self:BuildClassStage()
 	self:BuildAttributesStage()
 
-	self.previousButton:SetVisible(true)
 	self.cancelButton:SetVisible(true)
 	self.nextButton:SetVisible(true)
 
@@ -213,17 +210,16 @@ function PANEL:OnSlideUp()
 	self:GoToStage(available[1])
 end
 
--- persuasion stage removed: pick the default whitelisted faction silently
--- so the payload still carries faction + model
-function PANEL:SelectDefaultFaction()
-	local factions = {}
+-- make sure the payload carries a whitelisted faction before the stages
+-- read it; keeps a previously chosen faction while it stays valid
+function PANEL:PrepareFactionDefault()
+	local current = ix.faction.indices[self.payload.faction]
 
-	for _, v in SortedPairs(ix.faction.teams) do
-		if (ix.faction.HasWhitelist(v.index)) then
-			factions[#factions + 1] = v
-		end
+	if (current && ix.faction.HasWhitelist(current.index)) then
+		return
 	end
 
+	local factions = ix.factionSelect.GetDisplayFactions()
 	local chosen = factions[1]
 
 	for _, v in ipairs(factions) do
@@ -234,26 +230,201 @@ function PANEL:SelectDefaultFaction()
 	end
 
 	if (chosen) then
-		self.payload:Set("faction", chosen.index)
+		self:ApplyFactionSelection(chosen.index)
+	end
+end
 
-		local models = chosen:GetModels(LocalPlayer())
+-- store the chosen faction on the payload + pick a starting model
+function PANEL:ApplyFactionSelection(index)
+	local faction = ix.faction.indices[index]
 
-		-- default to a male model; fall back to any model if none are male
-		local maleIndices = {}
+	if (!faction) then
+		return
+	end
 
-		for k, v in pairs(models) do
-			local path = isstring(v) and v or v[1]
+	self.payload:Set("faction", faction.index)
 
-			if (path:find("/male_", 1, true)) then
-				maleIndices[#maleIndices + 1] = k
+	local models = faction:GetModels(LocalPlayer())
+
+	-- default to a male model; fall back to any model if none are male
+	local maleIndices = {}
+
+	for k, v in pairs(models) do
+		local path = isstring(v) and v or v[1]
+
+		if (path:find("/male_", 1, true)) then
+			maleIndices[#maleIndices + 1] = k
+		end
+	end
+
+	if (#maleIndices > 0) then
+		self.payload:Set("model", maleIndices[math.random(1, #maleIndices)])
+	else
+		self.payload:Set("model", math.random(1, #models))
+	end
+end
+
+-- stage one: faction. the faction arts displayed side by side, centered on
+-- screen with no panels around them. hover raises opacity and size; clicking
+-- a faction applies it and moves on into character creation
+function PANEL:BuildFactionStage()
+	local stage = self.stages[1]
+	self:ClearStage(stage)
+	stage.categoryList:SetVisible(false)
+
+	if (IsValid(self.factionCarousel)) then
+		self.factionCarousel:Remove()
+		self.factionCarousel = nil
+	end
+
+	local factions = ix.factionSelect.GetDisplayFactions()
+	self.factionFactions = factions
+
+	if (istable(self.factionTiles)) then
+		for _, tile in ipairs(self.factionTiles) do
+			if (IsValid(tile)) then
+				tile:Remove()
+			end
+		end
+	end
+
+	self.factionTiles = {}
+
+	for _, faction in ipairs(factions) do
+		local tile = vgui.Create("EditablePanel", stage)
+		tile:SetMouseInputEnabled(true)
+		tile.faction = faction
+		tile.hoverT = 0
+		tile.selected = faction.index == self.payload.faction
+		tile.whitelisted = ix.faction.HasWhitelist(faction.index)
+		local path = ix.factionSelect.FindFactionImage(faction.uniqueID)
+		-- "mips" matters here: the arts are drawn at roughly half size and
+		-- keep mipmaps so the hover scale animates smoothly. the mips
+		-- variant can report power-of-two texture dimensions though
+		-- (477 -> 512 etc), which warped every tile to the same width, so
+		-- the true art aspect comes from the plain material handle
+		tile.material = path and Material(path, "smooth mips") or false
+
+		if (tile.material) then
+			local plain = Material(path, "smooth")
+			tile.aspect = plain:Width() / plain:Height()
+		else
+			-- portrait-ish default for factions without art
+			tile.aspect = 0.5
+		end
+
+		tile.Paint = function(panel, width, height)
+			local hoverT = panel.hoverT
+			local alpha = 130 + 125 * hoverT
+
+			if (panel.selected) then
+				alpha = math.max(alpha, 235)
+			end
+
+			if (!panel.whitelisted) then
+				-- locked factions stay visibly dimmer, hover included
+				alpha = math.min(alpha, 150)
+			end
+
+			-- growth stays INSIDE the panel bounds: the panel is the image
+			-- rectangle plus the hover margin, so nothing can ever be
+			-- clipped at the top or bottom when a tile scales up
+			local drawScale = math.min(0.88 + 0.12 * hoverT + (panel.selected and 0.06 or 0), 1)
+			local dw = width * drawScale
+			local dh = height * drawScale
+			local x = (width - dw) * 0.5
+			local y = (height - dh) * 0.5
+
+			if (panel.material) then
+				surface.SetMaterial(panel.material)
+				surface.SetDrawColor(255, 255, 255, alpha)
+				surface.DrawTexturedRect(x, y, dw, dh)
+			else
+				-- no art for this faction: its name stands in, no boxes
+				surface.SetFont("ixCWFormTitle")
+				surface.SetTextColor(255, 255, 255, alpha)
+
+				local text = string.upper(panel.faction.name or "")
+				local tw2, th2 = surface.GetTextSize(text)
+				surface.SetTextPos((width - tw2) * 0.5, (height - th2) * 0.5)
+				surface.DrawText(text)
+			end
+
+		end
+
+		tile.Think = function(panel)
+			panel.hoverT = Lerp(RealFrameTime() * 10, panel.hoverT, panel:IsHovered() and 1 or 0)
+			panel:SetCursor("hand")
+		end
+
+		-- a plain EditablePanel never invokes DoClick on its own; dispatch
+		-- it from the press, exactly like the checkbox widget does
+		tile.OnMousePressed = function(panel, code)
+			if (code == MOUSE_LEFT) then
+				panel:DoClick()
+				return true
 			end
 		end
 
-		if (#maleIndices > 0) then
-			self.payload:Set("model", maleIndices[math.random(1, #maleIndices)])
-		else
-			self.payload:Set("model", math.random(1, #models))
+		tile.DoClick = function()
+			if (!tile.whitelisted) then
+				ix.util.Notify("You are not whitelisted for the " .. (faction.name or "chosen") .. " faction.")
+				return
+			end
+
+			self:ApplyFactionSelection(faction.index)
+
+			for _, other in ipairs(self.factionTiles) do
+				other.selected = false
+			end
+
+			tile.selected = true
+
+			local available = self:GetAvailableStages()
+			self:GoToStage(available[2] or available[1])
 		end
+
+		self.factionTiles[#self.factionTiles + 1] = tile
+	end
+end
+
+-- side-by-side row of faction arts centered in the stage
+-- row of faction arts centered on screen. tile columns sit on the same
+-- 20%-of-screen x grid the PREVIOUS/CANCEL/NEXT buttons use, so the arts
+-- line up with the button row; tiles are as large as the column spacing
+-- and the stage height allow
+-- row of faction arts centered on screen. every tile has the exact aspect
+-- of its art, so the clickable button and the visible image are the same
+-- rectangle. the shared row height is as large as the stage and the total
+-- row width allow
+function PANEL:LayoutFactionTiles(width, height)
+	if (!istable(self.factionTiles)) then
+		return
+	end
+
+	local n = #self.factionTiles
+
+	if (n == 0) then
+		return
+	end
+
+	local gap = ix.cw.S(96)
+	local aspects = 0
+
+	for _, tile in ipairs(self.factionTiles) do
+		aspects = aspects + (tile.aspect or 0.5)
+	end
+
+	local rowHeight = math.min(height * 0.86, (width - gap * (n - 1)) / aspects)
+	local x = (width - (rowHeight * aspects + gap * (n - 1))) * 0.5
+	local y = (height - rowHeight) * 0.5
+
+	for _, tile in ipairs(self.factionTiles) do
+		local tileWidth = rowHeight * (tile.aspect or 0.5)
+
+		tile:SetSize(tileWidth, rowHeight)
+		tile:SetPos(x, y)
+		x = x + tileWidth + gap
 	end
 end
 
@@ -277,11 +448,24 @@ end
 function PANEL:LayoutStage(stage)
 	local scrW, scrH = ScrW(), ScrH()
 	local y = scrH < 768 and scrH * 0.11 or scrH * 0.2
+	local cap = (self.stageIndex == 2) and scrH * 0.5 or scrH * 0.6
+
+	-- faction stage: a transparent full-width row; the arts are laid out by
+	-- LayoutFactionTiles, nothing else is on this stage
+	if (stage == self.stages[1]) then
+		local stageW, stageH = scrW * 0.9, scrH * 0.62
+
+		stage:SetSize(stageW, stageH)
+		stage:SetPos(scrW * 0.05, y)
+		stage.categoryList:SetVisible(false)
+		self:LayoutFactionTiles(stageW, stageH)
+
+		return
+	end
 
 	-- size to the list content, capped like clockwork (0.6 / 0.5 screen)
 	stage.categoryList:InvalidateLayout(true)
 	local contentTall = stage.categoryList.pnlCanvas:GetTall() + ix.cw.S(8)
-	local cap = (self.stageIndex == 2) and scrH * 0.5 or scrH * 0.6
 
 	stage:SetSize(ix.cw.S(512), math.min(contentTall, cap))
 	stage:SetPos(scrW * 0.2, y)
@@ -293,9 +477,9 @@ function PANEL:GetActiveStage()
 end
 
 function PANEL:GetAvailableStages()
-	-- order: BIOGRAPHY (2), ATTRIBUTES (4), CONFIRMATION (3);
-	-- persuasion (1) removed. confirmation is always present.
-	local available = {2}
+	-- order: FACTION (1), BIOGRAPHY (2), ATTRIBUTES (4), CONFIRMATION (3);
+	-- confirmation is always present.
+	local available = {1, 2}
 
 	local maximum = hook.Run("GetDefaultAttributePoints", LocalPlayer(), self.payload) or 10
 
@@ -318,7 +502,7 @@ function PANEL:GoToStage(index)
 	self.stageIndex = index
 
 	-- rebuild the confirmation summary on entry so it reflects the latest
-	-- name/description/clothing/attributes the user just chose
+	-- name/description/attributes the user just chose
 	if (index == 3) then
 		self:BuildClassStage()
 	end
@@ -333,7 +517,7 @@ function PANEL:GoToStage(index)
 	local available = self:GetAvailableStages()
 	self.progressSegments = {}
 
-	local names = {"PERSUASION", "BIOGRAPHY", "CONFIRMATION", "ATTRIBUTES"}
+	local names = {"FACTION", "BIOGRAPHY", "CONFIRMATION", "ATTRIBUTES"}
 	local position = 1
 
 	for i, stageNum in ipairs(available) do
@@ -361,8 +545,13 @@ function PANEL:UpdateModelPreview()
 	local scrW, scrH = ScrW(), ScrH()
 	local stage = self:GetActiveStage()
 
-	if (scrH < 768 or !stage or !self.payload.model) then
+	-- the faction stage shows the faction art instead of the model preview.
+	-- the panel must actually be hidden: an alpha-0 ixModelPanel still
+	-- swallows mouse input, and at its default (0, 0) it sat over the
+	-- leftmost faction tile and made citizen unclickable
+	if (scrH < 768 or !stage or !self.payload.model or self.stageIndex == 1) then
 		self.modelPreview:SetAlpha(0)
+		self.modelPreview:SetVisible(false)
 		return
 	end
 
@@ -373,6 +562,7 @@ function PANEL:UpdateModelPreview()
 	local y = scrH * 0.5 - size * 0.5
 
 	self.modelPreview:SetPos(x, y)
+	self.modelPreview:SetVisible(true)
 	self.modelPreview:SetAlpha(255)
 end
 
@@ -552,10 +742,13 @@ function PANEL:BuildDescriptionStage()
 		local modelItemsList = vgui.Create("DPanelList")
 		modelItemsList:SetPadding(ix.cw.S(4))
 		modelItemsList:SetSpacing(ix.cw.S(16))
+		-- size to content so the complexion form sits directly under the
+		-- icons with the same tight gap for both genders (male 2 rows,
+		-- female 1). no internal scrollbar and no fixed height, so female
+		-- never gets a blank band between its icons and the face picker.
 		modelItemsList:SetAutoSize(true)
 		modelItemsList:EnableHorizontal(true)
-		modelItemsList:EnableVerticalScrollbar(true)
-		modelItemsList:SetTall(ix.cw.S(160))
+		modelItemsList:EnableVerticalScrollbar(false)
 
 		appearanceForm:AddItem(modelItemsList)
 		self.modelItemsList = modelItemsList
@@ -621,6 +814,18 @@ function PANEL:BuildDescriptionStage()
 
 			if (IsValid(this.modelItemsList)) then
 				this.modelItemsList:InvalidateLayout(true)
+				-- the grid auto-sizes to the visible gender's row count, but
+				-- SetTall only marks the panel itself for layout, never its
+				-- parent. walk the ancestor chain (grid -> appearance form ->
+				-- category list) so each re-measures the new height and the
+				-- docked complexion form below moves up. without this the form
+				-- keeps the taller male (2-row) height after switching to
+				-- female (1 row), leaving a blank band above the face picker.
+				local pnl = this.modelItemsList
+				while (IsValid(pnl)) do
+					pnl:InvalidateParent(true)
+					pnl = pnl:GetParent()
+				end
 			end
 		end
 
@@ -662,10 +867,12 @@ function PANEL:BuildDescriptionStage()
 
 		stage.categoryList:AddItem(appearanceForm)
 
-		-- complexion (skin), facial hair (male), then clothing
+		-- complexion (face skin) selection
 		self:BuildFaceForm(stage)
-		self:BuildFacialHairForm(stage)
-		self:BuildClothingForm(stage)
+
+		-- glasses selection: a tick box asking whether the character
+		-- requires glasses (stored as glasses submodel 1 when ticked)
+		self:BuildGlassesForm(stage)
 	end
 end
 
@@ -699,19 +906,15 @@ function PANEL:GetSelectedModelPath()
 	return nil
 end
 
--- complexion form: skins swap the model's face texture. a row of live head
--- previews, one per skin (0-23); click to select.
+-- complexion form: always six face slots. the vectorerror citizens lay their
+-- skins out as [base map] + 4 eye colors x N faces, so the distinct faces live
+-- at skin indices 1..N (first eye-color block). models with fewer than six
+-- face textures (kim/lakeetra have 5) wrap the extra slots back onto face 1.
+-- click a preview to select.
 function PANEL:BuildFaceForm(stage)
 	local entity = IsValid(self.modelPreview) and self.modelPreview.Entity
 
 	if (!IsValid(entity)) then
-		return
-	end
-
-	local count = math.min(entity:SkinCount(), 5)
-
-	if (count <= 1) then
-		self.faceForm = nil
 		return
 	end
 
@@ -722,12 +925,20 @@ function PANEL:BuildFaceForm(stage)
 		return
 	end
 
+	-- distinct faces = (total skins - 1 base) / 4 eye colors
+	local faceCount = math.floor((entity:SkinCount() - 1) / 4)
+
+	if (faceCount < 1) then
+		self.faceForm = nil
+		return
+	end
+
 	local form = vgui.Create("ixCWBasicForm")
 	form:SetAutoSize(true)
 	form:SetPadding(ix.cw.S(8))
 	form:SetSpacing(ix.cw.S(8))
 	form:SetText("COMPLEXION")
-	form:Help("Select your character's complexion.")
+	form:Help("Select your character's face.")
 
 	local list = vgui.Create("DPanelList")
 	list:SetPadding(ix.cw.S(4))
@@ -738,14 +949,21 @@ function PANEL:BuildFaceForm(stage)
 	form:AddItem(list)
 
 	self.facePreviews = {}
-	local groups = self.payload.bodygroups or {}
 
-	for skin = 0, count - 1 do
+	-- one slot per distinct face. the vectorerror citizens lay skins out as
+	-- [base] + 4 eye-color blocks of N faces, so face k lives at skin k
+	-- (first eye-color block). models with fewer than six faces wrap the
+	-- extra slots back onto face 1; models with more (e.g. an added donor
+	-- complexion) get a slot for every face so none is hidden.
+	local slotCount = math.max(6, faceCount)
+
+	for slot = 1, slotCount do
+		local skinIndex = ((slot - 1) % faceCount) + 1
+
 		local preview = vgui.Create("ixCWOptionPreview")
 		list:AddItem(preview)
-		preview:SetupOption(modelPath, skin, groups, "head")
+		preview:SetupOption(modelPath, skinIndex, nil, "head")
 
-		local skinIndex = skin
 		preview.DoClick = function()
 			for _, other in pairs(self.facePreviews) do
 				other:SetSelectedColor(nil)
@@ -756,121 +974,29 @@ function PANEL:BuildFaceForm(stage)
 			self:ApplyPreviewSkin()
 		end
 
-		self.facePreviews[skin] = preview
+		self.facePreviews[slot] = preview
 	end
 
-	local current = self.payload.skin or 0
+	-- keep the selection on a valid face skin for this model
+	local current = math.Clamp(self.payload.skin or 1, 1, faceCount)
 
-	if (self.facePreviews[current]) then
-		self.facePreviews[current]:SetSelectedColor(ix.cw.information)
+	if (self.payload.skin != current) then
+		self.payload:Set("skin", current)
+		self:ApplyPreviewSkin()
+	end
+
+	-- highlight the slot showing the selected face
+	local currentSlot = ((current - 1) % slotCount) + 1
+
+	if (self.facePreviews[currentSlot]) then
+		self.facePreviews[currentSlot]:SetSelectedColor(ix.cw.information)
 	end
 
 	self.faceForm = form
 	stage.categoryList:AddItem(form)
 end
 
--- facial hair form (male models only): a bodygroup with submodels 0-8,
--- shown as live head previews like the other bodygroup sections.
-function PANEL:BuildFacialHairForm(stage)
-	if (IsValid(self.facialHairForm)) then
-		self.facialHairForm:Remove()
-		self.facialHairForm = nil
-	end
-
-	-- male only: the selected model path contains /male_
-	local modelPath = self:GetSelectedModelPath()
-
-	if (!modelPath or !modelPath:find("/male_", 1, true)) then
-		return
-	end
-
-	local entity = IsValid(self.modelPreview) and self.modelPreview.Entity
-
-	if (!IsValid(entity)) then
-		return
-	end
-
-	-- find the facial hair bodygroup by name
-	local groupId = nil
-
-	for i = 0, entity:GetNumBodyGroups() - 1 do
-		local lower = (entity:GetBodygroupName(i) or ""):lower()
-
-		if (lower:find("facial", 1, true) or lower:find("beard", 1, true)
-			or lower:find("hair", 1, true)) then
-			groupId = i
-			break
-		end
-	end
-
-	if (groupId == nil) then
-		return
-	end
-
-	local count = entity:GetBodygroupCount(groupId)
-	local maxSub = math.min(8, count - 1)
-
-	if (maxSub < 1) then
-		return
-	end
-
-	local form = vgui.Create("ixCWBasicForm")
-	form:SetAutoSize(true)
-	form:SetPadding(ix.cw.S(8))
-	form:SetSpacing(ix.cw.S(8))
-	form:SetText("FACIAL HAIR")
-	form:Help("Select your character's facial hair.")
-
-	local list = vgui.Create("DPanelList")
-	list:SetPadding(ix.cw.S(4))
-	list:SetSpacing(ix.cw.S(8))
-	list:SetAutoSize(true)
-	list:EnableHorizontal(true)
-	list:EnableVerticalScrollbar(false)
-	form:AddItem(list)
-
-	self.payload.bodygroups = self.payload.bodygroups or {}
-	self.facialHairPreviews = {}
-
-	for sub = 0, maxSub do
-		local groups = {}
-
-		for k, v in pairs(self.payload.bodygroups) do
-			groups[k] = v
-		end
-
-		groups[groupId] = sub
-
-		local preview = vgui.Create("ixCWOptionPreview")
-		list:AddItem(preview)
-		preview:SetupOption(modelPath, self.payload.skin or 0, groups, "head")
-
-		local subIndex = sub
-		preview.DoClick = function()
-			for _, other in pairs(self.facialHairPreviews) do
-				other:SetSelectedColor(nil)
-			end
-
-			preview:SetSelectedColor(ix.cw.information)
-			self.payload.bodygroups[groupId] = subIndex
-			self.payload:Set("bodygroups", self.payload.bodygroups)
-			self:ApplyPreviewBodygroups()
-		end
-
-		self.facialHairPreviews[sub] = preview
-	end
-
-	local current = self.payload.bodygroups[groupId] or 0
-
-	if (self.facialHairPreviews[current]) then
-		self.facialHairPreviews[current]:SetSelectedColor(ix.cw.information)
-	end
-
-	self.facialHairForm = form
-	stage.categoryList:AddItem(form)
-end
-
--- apply the chosen bodygroups to the live model preview entity
+-- apply the chosen creation bodygroups (glasses) to the live preview entity
 function PANEL:ApplyPreviewBodygroups()
 	local entity = IsValid(self.modelPreview) and self.modelPreview.Entity
 
@@ -885,158 +1011,41 @@ function PANEL:ApplyPreviewBodygroups()
 	end
 end
 
--- allowed clothing submodels per bodygroup name (matched case-insensitively).
--- hands/gloves and any other group are intentionally excluded.
-ix.cw = ix.cw or {}
-ix.cw.clothingAllow = {
-	torso = {0, 8},
-	legs = {0, 1, 4, 10, 11}
-}
-
--- return the allowed submodel list for a bodygroup name, or nil if excluded
-local function allowedSubmodels(name)
-	local lower = (name or ""):lower()
-
-	for keyword, list in pairs(ix.cw.clothingAllow) do
-		if (lower:find(keyword, 1, true)) then
-			return list
-		end
+-- glasses form: a single tick box asking whether the character requires
+-- glasses. ticking it stores glasses submodel 1 in payload.bodygroups (the
+-- framework persists it as character "groups" data); the clothing plugin
+-- outfits the standard glasses item on creation and the eyesight blur reads
+-- the same value: no glasses on = blurry for glasses-wearers, glasses on =
+-- blurry for everyone else.
+function PANEL:BuildGlassesForm(stage)
+	if (IsValid(self.glassesForm)) then
+		self.glassesForm:Remove()
+		self.glassesForm = nil
 	end
 
-	return nil
-end
-
--- clothing form: one labeled row of live previews per allowed bodygroup.
--- only torso/legs with the whitelisted submodels are offered; hands/gloves
--- are excluded. glasses become a separate EYESIGHT checkbox section.
-function PANEL:BuildClothingForm(stage)
 	local entity = IsValid(self.modelPreview) and self.modelPreview.Entity
 
 	if (!IsValid(entity)) then
 		return
 	end
 
-	local modelPath = self:GetSelectedModelPath()
-
-	if (!modelPath) then
-		self.clothingForm = nil
-		return
-	end
-
-	local form = vgui.Create("ixCWBasicForm")
-	form:SetAutoSize(true)
-	form:SetPadding(ix.cw.S(8))
-	form:SetSpacing(ix.cw.S(8))
-	form:SetText("CLOTHING")
-	form:Help("Select your character's clothing.")
-
-	self.payload.bodygroups = self.payload.bodygroups or {}
-	self.clothingPreviews = {}
-	self.glassesGroup = nil
-	local hasAny = false
+	-- locate the glasses bodygroup by name
+	local groupId = nil
 
 	for i = 0, entity:GetNumBodyGroups() - 1 do
 		local name = entity:GetBodygroupName(i)
-		local lower = (name or ""):lower()
-		local count = entity:GetBodygroupCount(i)
 
-		-- glasses: handled by the EYESIGHT checkbox, not a preview row
-		if (lower:find("glass", 1, true)) then
-			self.glassesGroup = i
-		else
-			local allow = allowedSubmodels(name)
-
-			if (allow and count > 1) then
-				hasAny = true
-
-				local label = vgui.Create("DLabel")
-				label:SetText(string.NiceName(name):utf8upper())
-				label:SetFont("ixCWFormLabel")
-				label:SetTextColor(ix.cw.formColor)
-				label:SizeToContents()
-				form:AddItem(label)
-
-				local list = vgui.Create("DPanelList")
-				list:SetPadding(ix.cw.S(4))
-				list:SetSpacing(ix.cw.S(8))
-				list:SetAutoSize(true)
-				list:EnableHorizontal(true)
-				list:EnableVerticalScrollbar(false)
-				form:AddItem(list)
-
-				self.clothingPreviews[i] = {}
-				local groupId = i
-
-				for _, sub in ipairs(allow) do
-					if (sub < count) then
-						-- render this option with every OTHER group at its
-						-- current selection so the preview shows the outfit
-						local groups = {}
-
-						for k, v in pairs(self.payload.bodygroups) do
-							groups[k] = v
-						end
-
-						groups[groupId] = sub
-
-						local preview = vgui.Create("ixCWOptionPreview")
-						list:AddItem(preview)
-						preview:SetupOption(modelPath, self.payload.skin or 0, groups, name)
-
-						local subIndex = sub
-						preview.DoClick = function()
-							for _, other in pairs(self.clothingPreviews[groupId]) do
-								other:SetSelectedColor(nil)
-							end
-
-							preview:SetSelectedColor(ix.cw.information)
-							self.payload.bodygroups[groupId] = subIndex
-							self.payload:Set("bodygroups", self.payload.bodygroups)
-							self:ApplyPreviewBodygroups()
-						end
-
-						self.clothingPreviews[i][sub] = preview
-					end
-				end
-
-				local current = self.payload.bodygroups[i] or 0
-
-				if (self.clothingPreviews[i][current]) then
-					self.clothingPreviews[i][current]:SetSelectedColor(ix.cw.information)
-				end
-			end
+		if (name and name:lower():find("glasses", 1, true)) then
+			groupId = i
+			break
 		end
 	end
-
-	if (hasAny) then
-		self.clothingForm = form
-		stage.categoryList:AddItem(form)
-	else
-		self.clothingForm = nil
-		form:Remove()
-	end
-
-	-- EYESIGHT glasses checkbox (only when the model has a glasses group)
-	self:BuildEyesightForm(stage)
-end
-
--- EYESIGHT: a checkmark toggling the glasses bodygroup on/off
-function PANEL:BuildEyesightForm(stage)
-	if (IsValid(self.eyesightForm)) then
-		self.eyesightForm:Remove()
-		self.eyesightForm = nil
-	end
-
-	local groupId = self.glassesGroup
 
 	if (groupId == nil) then
 		return
 	end
 
-	local entity = IsValid(self.modelPreview) and self.modelPreview.Entity
-	local count = IsValid(entity) and entity:GetBodygroupCount(groupId) or 0
-
-	if (count <= 1) then
+	if (entity:GetBodygroupCount(groupId) <= 1) then
 		return
 	end
 
@@ -1045,26 +1054,33 @@ function PANEL:BuildEyesightForm(stage)
 	form:SetPadding(ix.cw.S(8))
 	form:SetSpacing(ix.cw.S(8))
 	form:SetText("EYESIGHT")
+	form:Help("Tick the box if your character requires glasses. They will start with a pair; taking them off blurs your vision. Wearing glasses when you don't need them blurs your vision instead.")
 
-	local check = vgui.Create("DCheckBoxLabel")
-	check:SetText("Does your character require glasses?")
-	check:SetFont("ixCWFormLabel")
-	check:SetTextColor(color_white)
-	check:SizeToContents()
+	self.payload.bodygroups = self.payload.bodygroups or {}
 
-	-- set the initial value BEFORE assigning OnChange: SetValue fires
-	-- OnChange, and we don't want a payload write while the form is building
-	check:SetValue((self.payload.bodygroups[groupId] or 0) > 0)
+	local checkbox = vgui.Create("DCheckBoxLabel")
+	checkbox:SetText("Does your character require glasses?")
+	checkbox:SetFont("ixCWFormLabel")
+	checkbox:SetTextColor(ix.cw.formHelp)
+	checkbox:SetValue((self.payload.bodygroups[groupId] or 0) > 0)
+	checkbox:SizeToContents()
+	checkbox:DockMargin(8, 0, 8, 8)
 
-	check.OnChange = function(_, value)
-		self.payload.bodygroups[groupId] = value and 1 or 0
+	checkbox.OnChange = function(_, bChecked)
+		self.payload.bodygroups[groupId] = bChecked and 1 or 0
 		self.payload:Set("bodygroups", self.payload.bodygroups)
 		self:ApplyPreviewBodygroups()
 	end
 
-	form:AddItem(check)
+	form:AddItem(checkbox)
 
-	self.eyesightForm = form
+	-- keep the stored selection valid for this model and show it on the preview
+	local current = math.Clamp(self.payload.bodygroups[groupId] or 0, 0, entity:GetBodygroupCount(groupId) - 1)
+	self.payload.bodygroups[groupId] = current
+	self.payload:Set("bodygroups", self.payload.bodygroups)
+	self:ApplyPreviewBodygroups()
+
+	self.glassesForm = form
 	stage.categoryList:AddItem(form)
 end
 
@@ -1147,35 +1163,7 @@ function PANEL:BuildClassStage()
 	addField("Appearance", gender)
 
 	-- complexion (skin index, 1-based for display)
-	addField("Complexion", "Face " .. ((self.payload.skin or 0) + 1))
-
-	-- clothing / bodygroups summary
-	local entity = IsValid(self.modelPreview) and self.modelPreview.Entity
-	local groups = self.payload.bodygroups or {}
-	local clothingLines = {}
-
-	if (IsValid(entity)) then
-		for i = 0, entity:GetNumBodyGroups() - 1 do
-			local name = entity:GetBodygroupName(i)
-			local lower = (name or ""):lower()
-			local sub = groups[i]
-
-			if (sub and sub > 0) then
-				if (lower:find("glass", 1, true)) then
-					clothingLines[#clothingLines + 1] = "Glasses: Yes"
-				elseif (lower:find("facial", 1, true) or lower:find("beard", 1, true)
-					or lower:find("hair", 1, true)) then
-					clothingLines[#clothingLines + 1] = "Facial Hair: Option " .. (sub + 1)
-				else
-					clothingLines[#clothingLines + 1] = string.NiceName(name) .. ": Option " .. (sub + 1)
-				end
-			elseif (lower:find("glass", 1, true)) then
-				clothingLines[#clothingLines + 1] = "Glasses: No"
-			end
-		end
-	end
-
-	addField("Clothing", #clothingLines > 0 and table.concat(clothingLines, "\n") or "Default")
+	addField("Complexion", "Face " .. ((self.payload.skin or 1)))
 
 	-- attributes (only those with points spent)
 	local attrLines = {}
