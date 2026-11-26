@@ -408,7 +408,7 @@ function PANEL:LayoutFactionTiles(width, height)
 		return
 	end
 
-	local gap = ix.cw.S(96)
+	local gap = ix.cw.S(160)
 	local aspects = 0
 
 	for _, tile in ipairs(self.factionTiles) do
