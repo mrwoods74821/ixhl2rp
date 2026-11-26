@@ -5,7 +5,11 @@ PLUGIN.author = "Mr. Woods"
 PLUGIN.description = "Derma UI override set for desolation."
 
 -- The loader auto-includes derma/ (and libs/, languages/, commands, entities/)
--- before this manifest runs; no includes needed here.
+-- before this manifest runs; loose root files are NOT auto-included.
+-- sv_storagemove.lua replaces the framework's ixInventoryMove receiver to
+-- resolve "first free slot" (destination 0,0) server-side; it must load
+-- after the framework registered its receiver, which the manifest satisfies.
+ix.util.Include("sv_storagemove.lua")
 
 -- ---------------------------------------------------------------------------
 -- Weight-based inventory (Clockwork-style). Helix stores items in a grid; we

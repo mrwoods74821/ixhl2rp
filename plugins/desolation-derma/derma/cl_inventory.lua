@@ -315,10 +315,13 @@ function PANEL:Rebuild()
 	weightForm:AddItem(vgui.Create("ixCWInventoryWeight", self))
 	self.list:AddItem(weightForm)
 
-	-- group items by category
+	-- group items by category. onlyMain: show items physically in this
+	-- inventory, not the contents of bags inside it (those belong to the
+	-- bag's own window; listing them here lets a stow action resolve the
+	-- wrong source slot and desync the bag item out of the list).
 	local categories = {}
 
-	for _, item in pairs(inventory:GetItems()) do
+	for _, item in pairs(inventory:GetItems(true)) do
 		local category = item.category or "misc"
 		categories[category] = categories[category] or {}
 		categories[category][#categories[category] + 1] = item
@@ -445,7 +448,7 @@ hook.Add("Think", "ixCWInventoryRebuild", function()
 
 	local count, weight, idSum = 0, 0, 0
 
-	for _, item in pairs(inventory:GetItems()) do
+	for _, item in pairs(inventory:GetItems(true)) do
 		count = count + 1
 		weight = weight + ix.cw.GetItemWeight(item)
 		idSum = idSum + (item.id or 0)

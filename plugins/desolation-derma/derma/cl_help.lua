@@ -71,9 +71,11 @@ function PANEL:Init()
 	local categories = {}
 	hook.Run("PopulateHelpMenu", categories)
 
-	-- categories restricted to admins (host/superadmin see everything)
+	-- The Directory does not expose the plugin listing for any role.
+	categories.plugins = nil
+
+	-- categories restricted to admins
 	local adminOnlyCategories = {
-		plugins = true,
 		flags = true
 	}
 

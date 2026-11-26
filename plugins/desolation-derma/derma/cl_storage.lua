@@ -280,7 +280,7 @@ function PANEL:Think()
 
 	local count, idSum = 0, 0
 
-	for _, item in pairs(inventory:GetItems()) do
+	for _, item in pairs(inventory:GetItems(true)) do
 		count = count + 1
 		idSum = idSum + (item.id or 0)
 	end
@@ -323,7 +323,7 @@ end
 function PANEL:BuildForms(inventory)
 	local categories = {}
 
-	for _, item in pairs(inventory:GetItems()) do
+	for _, item in pairs(inventory:GetItems(true)) do
 		local category = item.category or "misc"
 		categories[category] = categories[category] or {}
 		categories[category][#categories[category] + 1] = item
@@ -450,6 +450,9 @@ function PANEL:Init()
 
 	ix.gui.openedStorage = self
 
+	-- timestamp so the TAB-close poll ignores the opening keypress
+	self.ixOpenTime = CurTime()
+
 	-- remember the menu's personal panel so closing storage restores it
 	self.previousInv1 = IsValid(ix.gui.inv1) and ix.gui.inv1 or nil
 
@@ -457,7 +460,7 @@ function PANEL:Init()
 	self:Center()
 	self:SetTitle("Storage")
 	self:SetDeleteOnClose(false)
-	self:ShowCloseButton(true)
+	self:ShowCloseButton(false)
 	self:SetSizable(false)
 	self:SetDraggable(true)
 
@@ -472,10 +475,6 @@ function PANEL:Init()
 	-- translucent grunge background over the frame body
 	self.Paint = function(this, w, h)
 		ix.cw.bgTransparent:Draw(0, 0, w, h, color_white)
-	end
-
-	self.btnClose.DoClick = function()
-		self:Close()
 	end
 
 	-- left: storage contents (weight bar on top, same as the personal side)
@@ -619,8 +618,12 @@ function PANEL:TransferFromStorage(item)
 	net.Start("ixInventoryMove")
 		net.WriteUInt(oldX, 6)
 		net.WriteUInt(oldY, 6)
-		net.WriteUInt(1, 6)
-		net.WriteUInt(1, 6)
+		-- 0,0 = "first free slot": the desolation server handler resolves
+		-- it authoritatively (sv_storagemove.lua). a fixed cell here would
+		-- overwrite whatever already sits there; client-side slot picking
+		-- races when several items move before the server echoes back.
+		net.WriteUInt(0, 6)
+		net.WriteUInt(0, 6)
 		net.WriteUInt(self.storageID, 32)
 		net.WriteUInt(localInv:GetID(), 32)
 	net.SendToServer()
@@ -652,8 +655,9 @@ function PANEL:TransferToStorage(item)
 	net.Start("ixInventoryMove")
 		net.WriteUInt(oldX, 6)
 		net.WriteUInt(oldY, 6)
-		net.WriteUInt(1, 6)
-		net.WriteUInt(1, 6)
+		-- 0,0 = first free slot, resolved server-side (see TransferFromStorage)
+		net.WriteUInt(0, 6)
+		net.WriteUInt(0, 6)
 		net.WriteUInt(localInv:GetID(), 32)
 		net.WriteUInt(self.storageID, 32)
 	net.SendToServer()
@@ -666,6 +670,27 @@ function PANEL:Close()
 	net.SendToServer()
 
 	self:Remove()
+end
+
+-- TAB closes the storage view (the X button is hidden). handled entirely in
+-- Think below: a focused money DTextEntry would swallow OnKeyCodePressed
+-- before the frame sees it, so polling input.IsKeyDown is the reliable path
+-- regardless of which child holds focus.
+--
+-- edge-detect so holding TAB doesn't fire repeatedly; the ixOpenTime guard
+-- ignores the keypress that opened the view. bTabHandled latches the press
+-- so a single TAB tap closes the view once and can't also open the main
+-- menu on a later frame while the key is still held.
+function PANEL:Think()
+	local bDown = input.IsKeyDown(KEY_TAB)
+
+	if (bDown and !self.ixTabWasDown and !self.bTabHandled
+		and CurTime() > (self.ixOpenTime or 0) + 0.2) then
+		self.bTabHandled = true
+		self:Close()
+	end
+
+	self.ixTabWasDown = bDown
 end
 
 function PANEL:OnRemove()
